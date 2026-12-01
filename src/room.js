@@ -1,7 +1,7 @@
 // 卧室：等距斜角的长方形主卧，柔和 3D 风格，有白天/晚上两种模式
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { DOG_NAME, HIS_TIMEZONE, HIS_CLOCK_LABEL, HER_CLOCK_LABEL, RING_PROGRESS, CODE_LINES } from './config.js';
+import { DOG_NAME, RING_PROGRESS, CODE_LINES } from './config.js';
 
 // 房间：x 方向 5.4 米（床和书桌那面墙），z 方向 3.6 米
 export const ROOM = { hx: 2.7, hz: 1.8, height: 3.0 };
@@ -274,45 +274,6 @@ function buildWindow(cx, z) {
   return { night, day, frame, stars };
 }
 
-// —— 墙上的小地图：中国、新西兰、美国三颗图钉连在一起 ——
-function mapTexture() {
-  return canvasTexture(512, 320, (ctx, W, H) => {
-    ctx.fillStyle = '#cfe4f2'; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = '#efe3cf';
-    const blob = (pts) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H))); ctx.closePath(); ctx.fill(); };
-    blob([[0.02, 0.15], [0.3, 0.08], [0.45, 0.18], [0.44, 0.33], [0.36, 0.42], [0.3, 0.55], [0.22, 0.5], [0.12, 0.45], [0.02, 0.4]]); // 亚洲
-    blob([[0.34, 0.6], [0.48, 0.58], [0.52, 0.7], [0.44, 0.8], [0.34, 0.74]]);                                          // 澳洲
-    blob([[0.57, 0.72], [0.6, 0.75], [0.58, 0.84], [0.555, 0.8]]);                                                       // 新西兰
-    blob([[0.68, 0.12], [0.92, 0.08], [0.98, 0.2], [0.9, 0.38], [0.82, 0.46], [0.74, 0.4], [0.7, 0.25]]);                // 北美
-    blob([[0.86, 0.52], [0.95, 0.55], [0.93, 0.75], [0.88, 0.92], [0.84, 0.7]]);                                         // 南美
-    const pins = [[0.36, 0.3, '#2d3a57'], [0.575, 0.78, '#2d3a57'], [0.8, 0.3, '#e58fa7']];
-    ctx.strokeStyle = '#d9667f'; ctx.lineWidth = 4; ctx.setLineDash([10, 8]);
-    ctx.beginPath(); ctx.moveTo(pins[0][0] * W, pins[0][1] * H); ctx.lineTo(pins[1][0] * W, pins[1][1] * H); ctx.lineTo(pins[2][0] * W, pins[2][1] * H); ctx.stroke();
-    ctx.setLineDash([]);
-    for (const [x, y, c] of pins) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x * W, y * H, 11, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x * W - 3, y * H - 3, 3, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = '#d9667f'; ctx.font = `40px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('♥', 0.64 * W, 0.55 * H);
-  });
-}
-
-// —— 钟：按真实时区走 ——
-function drawClock(ctx, W, H, timeZone, label) {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: 'numeric', hour12: false }).formatToParts(new Date());
-  const hh = +parts.find((p) => p.type === 'hour').value % 24;
-  const mm = +parts.find((p) => p.type === 'minute').value;
-  ctx.clearRect(0, 0, W, H);
-  const cx = W / 2; const cy = W / 2; const R = W / 2 - 8;
-  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
-  ctx.lineWidth = 8; ctx.strokeStyle = label === HER_CLOCK_LABEL ? C.navy : C.babyBlue; ctx.stroke();
-  ctx.fillStyle = '#6b7083';
-  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; ctx.beginPath(); ctx.arc(cx + Math.sin(a) * (R - 18), cy - Math.cos(a) * (R - 18), i % 3 ? 3 : 6, 0, Math.PI * 2); ctx.fill(); }
-  const hand = (a, len, w, c) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(a) * len, cy - Math.cos(a) * len); ctx.stroke(); };
-  hand(((hh % 12) + mm / 60) / 12 * Math.PI * 2, R * 0.5, 9, '#2d3142');
-  hand(mm / 60 * Math.PI * 2, R * 0.75, 6, '#2d3142');
-  ctx.fillStyle = '#2d3142'; ctx.beginPath(); ctx.arc(cx, cy, 7, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#4a4f63'; ctx.font = `600 34px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(label, cx, W + (H - W) / 2);
-}
-
 export function buildRoom(scene) {
   const { hx, hz, height: H } = ROOM;
   const interactives = [];
@@ -353,11 +314,11 @@ export function buildRoom(scene) {
   const bunny = bunnyPlush();
   bunny.position.set(bed.x, 0.46, backZ + 0.22);
   const bigDog = dogPlush('#a77b55');
-  bigDog.scale.setScalar(1.7);
+  bigDog.scale.setScalar(1.25);
   bigDog.position.set(bed.x + 0.42, 0.46, backZ + 0.66);
   bigDog.rotation.y = -0.25;
   const smallDog = dogPlush('#c9a27e');
-  smallDog.scale.setScalar(1.25);
+  smallDog.scale.setScalar(0.92);
   smallDog.position.set(bed.x + 0.1, 0.46, backZ + 0.64);
   smallDog.rotation.y = 0.35;
   scene.add(bunny, bigDog, smallDog);
@@ -420,14 +381,6 @@ export function buildRoom(scene) {
     box(0.3, 0.2, 0.09, C.lightPink, [seat.x - 0.38, seat.h + 0.15, backZ + 0.1], { r: 0.045 }),
   );
 
-  // 两个钟（她 / 他）
-  const clocks = [];
-  for (const [x, tz, label] of [[1.25, Intl.DateTimeFormat().resolvedOptions().timeZone, HER_CLOCK_LABEL], [1.7, HIS_TIMEZONE, HIS_CLOCK_LABEL]]) {
-    const tex = canvasTexture(256, 310, (ctx, W, Hc) => drawClock(ctx, W, Hc, tz, label));
-    clocks.push({ tex, tz, label });
-    scene.add(texturedPlane(0.34, 0.41, tex, [x, 1.95, backZ + 0.012], 0, { transparent: true }));
-  }
-  updaters.push(() => clocks.forEach((c) => c.tex.userData.draw((ctx, W, Hc) => drawClock(ctx, W, Hc, c.tz, c.label))));
 
   // —— 双人书桌（左边她，右边他） ——
   const { desk } = LAYOUT;
@@ -436,8 +389,8 @@ export function buildRoom(scene) {
   const top = deskY + 0.025;
   const hers = desk.x - 0.45;
   const his = desk.x + 0.45;
+  add(group('desk', null, [desk.x, top, deskZ], box(desk.w, 0.05, 0.6, C.wood, [desk.x, deskY, deskZ])));
   scene.add(
-    box(desk.w, 0.05, 0.6, C.wood, [desk.x, deskY, deskZ]),
     ...[[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([sx, sz]) => box(0.05, 0.7, 0.05, '#77553c', [desk.x + sx * (desk.w / 2 - 0.05), 0.35, deskZ + sz * 0.25], { r: 0.01 })),
   );
   // 两把椅子
@@ -617,11 +570,6 @@ export function buildRoom(scene) {
   }
 
   // —— 左墙：小地图、留言板、小柜子（上面放机器人）——
-  const mapTex = mapTexture();
-  scene.add(
-    box(0.03, 0.56, 0.86, '#ffffff', [-hx + 0.015, 1.85, -1.0], { r: 0.01, cast: false }),
-    texturedPlane(0.8, 0.5, mapTex, [-hx + 0.035, 1.85, -1.0], Math.PI / 2),
-  );
   const { cabinet } = LAYOUT;
   const cabX = cabinet.x;
   const cabZ = cabinet.z;

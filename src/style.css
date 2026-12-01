@@ -97,3 +97,9 @@ button.pill { cursor: pointer; }
   border: 1px solid #f0d77a; pointer-events: none;
 }
 .bubble[hidden] { display: none; }
+
+.back-btn {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: max(18px, env(safe-area-inset-bottom)); padding: 8px 18px; font-size: 15px;
+}
+.back-btn[hidden] { display: none; }
