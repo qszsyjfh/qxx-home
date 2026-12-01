@@ -22,14 +22,13 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#16110f');
 
 // —— 等距视角的正交相机，可拖动、捏合缩放、双击切换 ——
 const camera = new THREE.OrthographicCamera();
-const CENTER = new THREE.Vector3(0, 1.2, 0);
-const DIR = new THREE.Vector3(1, 0.95, 1).normalize();
+const CENTER = new THREE.Vector3(0, 0.8, 0.1);
+const DIR = new THREE.Vector3(1, 1.45, 1).normalize();
 const ZOOM_FULL = 1;
-const ZOOM_CLOSE = 1.38;
+const ZOOM_CLOSE = 1.45;
 const view = { zoom: ZOOM_CLOSE, targetZoom: ZOOM_CLOSE, pan: new THREE.Vector2(), targetPan: new THREE.Vector2() };
 let baseW = 4.6;
 let baseH = 10;
@@ -45,7 +44,7 @@ function resize() {
   const h = window.innerHeight;
   renderer.setSize(w, h, false);
   const aspect = w / h;
-  baseW = Math.max(4.6, 4.4 * aspect);
+  baseW = Math.max(6.0, 4.6 * aspect);
   baseH = baseW / aspect;
   camera.left = -baseW / 2;
   camera.right = baseW / 2;
@@ -60,8 +59,8 @@ resize();
 
 // 限制拖动范围：放大越多，能拖得越远，但不会拖出房间
 function clampPan(p, zoom) {
-  const maxX = Math.max(0, (2.4 - baseW / zoom / 2));
-  const maxY = Math.max(0, (2.3 - baseH / zoom / 2));
+  const maxX = Math.max(0, (3.0 - baseW / zoom / 2));
+  const maxY = Math.max(0, (2.6 - baseH / zoom / 2));
   p.x = THREE.MathUtils.clamp(p.x, -maxX, maxX);
   p.y = THREE.MathUtils.clamp(p.y, -maxY, maxY);
 }
@@ -77,6 +76,27 @@ function applyView(dt) {
 }
 
 const room = buildRoom(scene);
+
+// —— 白天 / 晚上 ——
+const themeBtn = document.getElementById('themeBtn');
+let theme;
+try { theme = localStorage.getItem('qxx-theme'); } catch {}
+if (theme !== 'day' && theme !== 'night') {
+  const hour = new Date().getHours();
+  theme = hour >= 7 && hour < 19 ? 'day' : 'night';
+}
+function setTheme(mode) {
+  theme = mode;
+  document.documentElement.dataset.theme = mode;
+  room.setTheme(mode);
+  themeBtn.textContent = mode === 'day' ? '☀️ 白天' : '🌙 晚上';
+  document.querySelector('meta[name=theme-color]').content = mode === 'day' ? '#ffffff' : '#16110f';
+}
+setTheme(theme);
+themeBtn.addEventListener('click', () => {
+  setTheme(theme === 'day' ? 'night' : 'day');
+  try { localStorage.setItem('qxx-theme', theme); } catch {}
+});
 const clickables = [...room.interactives];
 let dog = null;
 

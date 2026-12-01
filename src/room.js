@@ -1,14 +1,23 @@
-// 卧室：等距斜角的小房间，柔和 3D 风格
+// 卧室：等距斜角的长方形主卧，柔和 3D 风格，有白天/晚上两种模式
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
-export const ROOM = { half: 1.6, height: 3.0 };
+// 房间：x 方向 4.4 米，z 方向 3.6 米
+export const ROOM = { hx: 2.2, hz: 1.8, height: 3.0 };
 
 // 各种表面的高度（小狗站/趴在上面时用）
-export const SURFACE = { floor: 0, rug: 0.02, blanket: 0.495, houseFloor: 0.05 };
+export const SURFACE = { floor: 0, rug: 0.02, duvet: 0.53, houseFloor: 0.05 };
 
-// 布艺小房子窝：放在房间右前方，门朝向镜头
-export const HOUSE = { x: 1.0, z: 0.1, rot: 0, w: 1.1, d: 1.1, h: 0.78, doorW: 0.6, doorH: 0.64 };
+// 布艺小房子窝：在房间右前方，门朝 +z
+export const HOUSE = { x: 1.5, z: 0.55, rot: 0, w: 0.92, d: 0.92, h: 0.62, doorW: 0.5, doorH: 0.54 };
+
+// 配色：她喜欢深色（黑、蓝），他喜欢浅蓝、浅粉
+const C = {
+  floor: '#7a573f', floorLine: '#6a4a35', wallL: '#e4d6c6', wallB: '#dccdbb', trim: '#9a7a62',
+  wood: '#8b6447', woodDark: '#3b2a22',
+  duvet: '#26324a', sheet: '#1c1e26', pillowBlue: '#bcd8ee', pillowPink: '#f2c9d4',
+  rug: '#3e4a66', babyBlue: '#a7cdea', lightPink: '#f2c9d4', cream: '#f3ead9',
+};
 
 const mats = new Map();
 function mat(color, opts = {}) {
@@ -36,10 +45,11 @@ function cyl(rTop, rBottom, h, color, pos, opts = {}) {
   return shadowed(m, opts.cast ?? true);
 }
 
-function ball(r, color, pos, opts = {}) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), mat(color, opts.mat));
+function ball(r, color, pos, scale) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), mat(color));
   m.position.set(...pos);
-  return shadowed(m, opts.cast ?? true);
+  if (scale) m.scale.set(...scale);
+  return shadowed(m);
 }
 
 function group(id, label, anchor, ...children) {
@@ -49,7 +59,49 @@ function group(id, label, anchor, ...children) {
   return g;
 }
 
-// 带圆拱门洞的前墙
+// —— 玩偶 ——
+// 坐着的白色兔子玩偶，耳朵竖起来
+function bunnyPlush() {
+  const g = new THREE.Group();
+  const white = '#f7f4ef';
+  g.add(
+    ball(0.1, white, [0, 0.1, 0], [1, 1.15, 0.9]),
+    ball(0.085, white, [0, 0.27, 0.01]),
+    ball(0.03, white, [-0.06, 0.03, 0.07]),
+    ball(0.03, white, [0.06, 0.03, 0.07]),
+    ball(0.025, white, [-0.085, 0.13, 0.04]),
+    ball(0.025, white, [0.085, 0.13, 0.04]),
+  );
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.13, 6, 12), mat(white));
+    ear.position.set(s * 0.035, 0.42, 0);
+    ear.rotation.z = -s * 0.08;
+    g.add(shadowed(ear));
+  }
+  for (const s of [-1, 1]) g.add(ball(0.009, '#1d1d22', [s * 0.03, 0.285, 0.08]));
+  return g;
+}
+
+// 趴着的小狗玩偶
+function dogPlush(color, earColor) {
+  const g = new THREE.Group();
+  g.add(
+    ball(0.08, color, [0, 0.055, 0], [1, 0.7, 1.45]),
+    ball(0.062, color, [0, 0.085, 0.12]),
+    ball(0.028, color, [0, 0.07, 0.175], [1, 0.8, 1]),
+    ball(0.025, color, [-0.045, 0.02, 0.13], [1, 0.7, 1.4]),
+    ball(0.025, color, [0.045, 0.02, 0.13], [1, 0.7, 1.4]),
+    ball(0.022, color, [0, 0.06, -0.13]),
+    ball(0.03, earColor, [-0.055, 0.1, 0.11], [0.5, 1.1, 0.8]),
+    ball(0.03, earColor, [0.055, 0.1, 0.11], [0.5, 1.1, 0.8]),
+    ball(0.008, '#1d1d22', [-0.022, 0.1, 0.175]),
+    ball(0.008, '#1d1d22', [0.022, 0.1, 0.175]),
+    ball(0.01, '#2a2226', [0, 0.078, 0.202]),
+  );
+  return g;
+}
+
+// —— 布艺小房子窝 ——
 function archWall(w, h, doorW, doorH, depth, color) {
   const s = new THREE.Shape();
   s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(w / 2, h); s.lineTo(-w / 2, h); s.lineTo(-w / 2, 0);
@@ -67,221 +119,282 @@ function archWall(w, h, doorW, doorH, depth, color) {
 }
 
 function buildHouse() {
-  const { w, d, h } = HOUSE;
-  const wall = '#efdcc6';
-  const roof = '#c98f9a';
-  const inner = new THREE.Group();
-  inner.add(
-    box(w, 0.06, d, '#e3cdb4', [0, 0.03, 0], { r: 0.03 }),                 // 底座软垫
-    box(0.08, h, d, wall, [-w / 2 + 0.04, h / 2, 0], { r: 0.04 }),          // 左墙
-    box(0.08, h, d, wall, [w / 2 - 0.04, h / 2, 0], { r: 0.04 }),           // 右墙
-    box(w, h, 0.08, wall, [0, h / 2, -d / 2 + 0.04], { r: 0.04 }),          // 后墙
-    box(w - 0.16, 0.02, d - 0.12, '#5a4036', [0, 0.065, -0.02], { r: 0.01, cast: false }), // 屋里暗一点
+  const { w, d, h, doorW, doorH } = HOUSE;
+  const g = new THREE.Group();
+  g.add(
+    box(w, 0.06, d, '#e6dccb', [0, 0.03, 0], { r: 0.03 }),
+    box(0.07, h, d, C.cream, [-w / 2 + 0.035, h / 2, 0], { r: 0.035 }),
+    box(0.07, h, d, C.cream, [w / 2 - 0.035, h / 2, 0], { r: 0.035 }),
+    box(w, h, 0.07, C.cream, [0, h / 2, -d / 2 + 0.035], { r: 0.035 }),
+    box(w - 0.14, 0.02, d - 0.1, '#4a4f63', [0, 0.065, -0.02], { r: 0.01, cast: false }),
   );
-  const { doorW, doorH } = HOUSE;
-  const front = archWall(w, h, doorW, doorH, 0.06, wall);
+  const front = archWall(w, h, doorW, doorH, 0.06, C.cream);
   front.position.set(0, 0, d / 2 - 0.03);
-  inner.add(front);
-  // 门洞一圈软边
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(doorW / 2, 0.035, 10, 32, Math.PI), mat('#f6ece0'));
+  g.add(front);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(doorW / 2, 0.03, 10, 32, Math.PI), mat('#ffffff'));
   rim.position.set(0, doorH - doorW / 2, d / 2 + 0.01);
-  inner.add(shadowed(rim));
-  // 屋顶：两片软软的斜板
-  const slope = Math.atan2(0.32, w / 2);
-  const len = Math.hypot(0.32, w / 2) + 0.12;
+  g.add(shadowed(rim));
+  const rise = 0.26;
+  const slope = Math.atan2(rise, w / 2);
+  const len = Math.hypot(rise, w / 2) + 0.1;
   for (const side of [-1, 1]) {
-    const r = box(len, 0.08, d + 0.14, roof, [side * w / 4, h + 0.16, 0], { r: 0.04 });
+    const r = box(len, 0.07, d + 0.12, C.babyBlue, [side * w / 4, h + rise / 2, 0], { r: 0.035 });
     r.rotation.z = -side * slope;
-    inner.add(r);
+    g.add(r);
   }
-  inner.add(ball(0.05, '#f3d7a6', [0, h + 0.36, d / 2 + 0.05]));
-  // 门口垫子
-  const mat2 = cyl(0.3, 0.3, 0.025, '#d9b892', [0, 0.012, d / 2 + 0.28], { cast: false });
-  mat2.scale.z = 0.6;
-  inner.add(mat2);
-  inner.position.set(HOUSE.x, 0, HOUSE.z);
-  inner.rotation.y = HOUSE.rot;
-  return inner;
+  g.add(ball(0.045, C.lightPink, [0, h + rise + 0.04, d / 2 + 0.04]));
+  const doormat = cyl(0.26, 0.26, 0.022, '#d8e6f2', [0, 0.011, d / 2 + 0.26], { cast: false });
+  doormat.scale.z = 0.6;
+  g.add(doormat);
+  g.position.set(HOUSE.x, 0, HOUSE.z);
+  g.rotation.y = HOUSE.rot;
+  return g;
 }
 
-// 房子门口（世界坐标）：小狗睡觉的位置和朝向
+// 房子门口（世界坐标）：inset>0 往屋里，inset<0 往外
 export function houseDoor(inset = 0.18) {
   const out = new THREE.Vector3(Math.sin(HOUSE.rot), 0, Math.cos(HOUSE.rot));
   const p = new THREE.Vector3(HOUSE.x, 0, HOUSE.z).addScaledVector(out, HOUSE.d / 2 - inset);
   return { x: p.x, z: p.z, face: HOUSE.rot };
 }
 
+// —— 窗外：白天晴天 / 晚上星空 ——
+function buildWindow(z) {
+  const cx = 1.45;
+  const cy = 1.75;
+  const W = 1.1;
+  const Hh = 0.9;
+  const night = new THREE.Group();
+  const day = new THREE.Group();
+  const basic = (color, opts) => new THREE.MeshBasicMaterial({ color, ...opts });
+  const plane = (w, h, m, x, y, dz) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); p.position.set(x, y, z + dz); return p; };
+  const circle = (r, m, x, y, dz) => { const p = new THREE.Mesh(new THREE.CircleGeometry(r, 32), m); p.position.set(x, y, z + dz); return p; };
+
+  night.add(plane(W, Hh, basic('#17213a'), cx, cy, 0.005));
+  night.add(circle(0.09, basic('#f3e6c4'), cx + 0.28, cy + 0.22, 0.01));
+  night.add(circle(0.085, basic('#17213a'), cx + 0.32, cy + 0.25, 0.012));
+  const stars = [];
+  for (const [x, y, s] of [[-0.35, 0.3, 0.012], [-0.15, 0.12, 0.009], [0.05, 0.33, 0.01], [-0.3, -0.2, 0.008], [0.3, -0.15, 0.011], [0.0, -0.3, 0.007], [-0.42, 0.02, 0.008]]) {
+    const st = circle(s, basic('#fff3d6', { transparent: true }), cx + x, cy + y, 0.01);
+    st.userData.phase = Math.random() * Math.PI * 2;
+    stars.push(st);
+    night.add(st);
+  }
+
+  day.add(plane(W, Hh, basic('#9fd0f2'), cx, cy, 0.005));
+  day.add(circle(0.1, basic('#fff4c9'), cx + 0.3, cy + 0.24, 0.01));
+  const cloud = basic('#ffffff');
+  for (const [x, y] of [[-0.25, 0.05], [0.12, -0.2]]) {
+    for (const [dx, dy, r] of [[0, 0, 0.07], [0.08, 0.01, 0.055], [-0.08, 0.0, 0.05], [0.03, 0.05, 0.05]]) {
+      day.add(circle(r, cloud, cx + x + dx, cy + y + dy, 0.011));
+    }
+  }
+
+  const frame = new THREE.Group();
+  for (const [w, h, x, y] of [[W + 0.1, 0.05, 0, Hh / 2 + 0.025], [W + 0.1, 0.05, 0, -Hh / 2 - 0.025], [0.05, Hh + 0.1, -W / 2 - 0.025, 0], [0.05, Hh + 0.1, W / 2 + 0.025, 0], [0.03, Hh, 0, 0], [W, 0.03, 0, 0]]) {
+    frame.add(box(w, h, 0.05, '#f6efe6', [cx + x, cy + y, z + 0.02], { r: 0.01, cast: false }));
+  }
+  frame.add(box(0.26, 1.25, 0.04, C.babyBlue, [cx - W / 2 - 0.2, cy - 0.05, z + 0.06], { r: 0.02 }));
+  frame.add(box(0.26, 1.25, 0.04, C.babyBlue, [cx + W / 2 + 0.2, cy - 0.05, z + 0.06], { r: 0.02 }));
+  return { night, day, frame, stars };
+}
+
 export function buildRoom(scene) {
-  const S = ROOM.half;
-  const H = ROOM.height;
+  const { hx, hz, height: H } = ROOM;
   const interactives = [];
   const add = (g) => { scene.add(g); interactives.push(g); return g; };
 
-  // 地板、地毯、墙
-  scene.add(box(2 * S, 0.1, 2 * S, '#6e4d3b', [0, -0.05, 0], { r: 0.02, cast: false }));
-  for (let i = -3; i <= 3; i++) scene.add(box(0.006, 0.002, 2 * S, '#5e4031', [i * 0.45, 0.001, 0], { r: 0.001, cast: false }));
-  const rug = cyl(0.62, 0.62, 0.02, '#9c6b63', [-0.2, 0.01, 0.92], { cast: false, seg: 48 });
-  rug.scale.z = 0.8;
+  // 地板、墙
+  scene.add(box(2 * hx, 0.1, 2 * hz, C.floor, [0, -0.05, 0], { r: 0.02, cast: false }));
+  for (let i = -4; i <= 4; i++) scene.add(box(0.006, 0.002, 2 * hz, C.floorLine, [i * 0.48, 0.001, 0], { r: 0.001, cast: false }));
+  scene.add(box(0.1, H, 2 * hz + 0.1, C.wallL, [-hx - 0.05, H / 2, 0.05], { r: 0.02, cast: false }));
+  scene.add(box(2 * hx, H, 0.1, C.wallB, [0, H / 2, -hz - 0.05], { r: 0.02, cast: false }));
+  scene.add(box(0.04, 0.1, 2 * hz, C.trim, [-hx + 0.02, 0.05, 0], { r: 0.01, cast: false }));
+  scene.add(box(2 * hx, 0.1, 0.04, C.trim, [0, 0.05, -hz + 0.02], { r: 0.01, cast: false }));
+
+  // 地毯（深蓝）
+  const rug = cyl(0.75, 0.75, 0.02, C.rug, [-0.35, 0.01, 1.0], { cast: false, seg: 48 });
+  rug.scale.z = 0.75;
   scene.add(rug);
-  scene.add(box(0.1, H, 2 * S + 0.1, '#d8c0a6', [-S - 0.05, H / 2, 0.05], { r: 0.02, cast: false }));
-  scene.add(box(2 * S, H, 0.1, '#cfb69b', [0, H / 2, -S - 0.05], { r: 0.02, cast: false }));
-  scene.add(box(0.04, 0.1, 2 * S, '#8a6a52', [-S + 0.02, 0.05, 0], { r: 0.01, cast: false }));
-  scene.add(box(2 * S, 0.1, 0.04, '#8a6a52', [0, 0.05, -S + 0.02], { r: 0.01, cast: false }));
 
-  // 窗户（夜空、月亮、星星）
-  const win = new THREE.Group();
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.76), new THREE.MeshBasicMaterial({ color: '#17213a' }));
-  sky.position.set(0.9, 1.7, -S + 0.005);
-  const moon = new THREE.Mesh(new THREE.CircleGeometry(0.09, 32), new THREE.MeshBasicMaterial({ color: '#f3e6c4' }));
-  moon.position.set(1.12, 1.9, -S + 0.01);
-  const bite = new THREE.Mesh(new THREE.CircleGeometry(0.085, 32), new THREE.MeshBasicMaterial({ color: '#17213a' }));
-  bite.position.set(1.16, 1.93, -S + 0.012);
-  win.add(sky, moon, bite);
-  const stars = [];
-  for (const [x, y, s] of [[0.62, 1.96, 0.012], [0.78, 1.8, 0.009], [0.98, 2.02, 0.01], [0.7, 1.52, 0.008], [1.2, 1.55, 0.011], [0.88, 1.42, 0.007]]) {
-    const st = new THREE.Mesh(new THREE.CircleGeometry(s, 8), new THREE.MeshBasicMaterial({ color: '#fff3d6', transparent: true }));
-    st.position.set(x, y, -S + 0.01);
-    st.userData.phase = Math.random() * Math.PI * 2;
-    stars.push(st);
-    win.add(st);
-  }
-  for (const [w, h, x, y] of [[0.96, 0.05, 0.9, 2.095], [0.96, 0.05, 0.9, 1.305], [0.05, 0.84, 0.445, 1.7], [0.05, 0.84, 1.355, 1.7], [0.03, 0.76, 0.9, 1.7], [0.86, 0.03, 0.9, 1.7]]) {
-    win.add(box(w, h, 0.05, '#f1e6d8', [x, y, -S + 0.02], { r: 0.01, cast: false }));
-  }
-  win.add(box(0.22, 1.05, 0.04, '#7d5566', [0.3, 1.65, -S + 0.06], { r: 0.02 }));
-  win.add(box(0.22, 1.05, 0.04, '#7d5566', [1.5, 1.65, -S + 0.06], { r: 0.02 }));
-  scene.add(win);
-  const moonLight = new THREE.DirectionalLight('#7f95c9', 0.35);
-  moonLight.position.set(1.0, 2.6, -3.5);
-  moonLight.target.position.set(0, 0, 0.6);
-  scene.add(moonLight, moonLight.target);
+  // 窗户
+  const win = buildWindow(-hz);
+  scene.add(win.night, win.day, win.frame);
 
-  // 书桌 + 电脑 + 书
-  const desk = [
-    box(1.1, 0.05, 0.55, '#8b6447', [0.9, 0.72, -1.3]),
-    ...[[0.4, -1.08], [1.4, -1.08], [0.4, -1.52], [1.4, -1.52]].map(([x, z]) => box(0.05, 0.7, 0.05, '#77553c', [x, 0.35, z], { r: 0.01 })),
-  ];
+  // 书桌 + 电脑 + 书（窗下）
+  const deskX = 1.45;
+  const deskZ = -hz + 0.32;
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.26), new THREE.MeshStandardMaterial({ color: '#1e2a3d', emissive: '#304a6e', emissiveIntensity: 0.45 }));
-  screen.position.set(0.82, 1.0, -1.43);
-  add(group('computer', '电脑', [0.82, 1.2, -1.45],
-    ...desk,
-    box(0.5, 0.32, 0.03, '#2b2b30', [0.82, 1.0, -1.45], { r: 0.015 }),
+  screen.position.set(deskX - 0.1, 1.0, deskZ - 0.13);
+  add(group('computer', '电脑', [deskX - 0.1, 1.2, deskZ - 0.15],
+    box(1.2, 0.05, 0.55, C.wood, [deskX, 0.72, deskZ]),
+    ...[[-0.55, 0.22], [0.55, 0.22], [-0.55, -0.22], [0.55, -0.22]].map(([x, z]) => box(0.05, 0.7, 0.05, '#77553c', [deskX + x, 0.35, deskZ + z], { r: 0.01 })),
+    box(0.5, 0.32, 0.03, '#2b2b30', [deskX - 0.1, 1.0, deskZ - 0.15], { r: 0.015 }),
     screen,
-    box(0.04, 0.12, 0.04, '#2b2b30', [0.82, 0.8, -1.46], { r: 0.01 }),
-    box(0.16, 0.012, 0.1, '#2b2b30', [0.82, 0.75, -1.46], { r: 0.005 }),
-    box(0.36, 0.015, 0.12, '#e7ddd0', [0.82, 0.755, -1.2], { r: 0.006 }),
+    box(0.04, 0.12, 0.04, '#2b2b30', [deskX - 0.1, 0.8, deskZ - 0.16], { r: 0.01 }),
+    box(0.16, 0.012, 0.1, '#2b2b30', [deskX - 0.1, 0.75, deskZ - 0.16], { r: 0.005 }),
+    box(0.36, 0.015, 0.12, '#e7ddd0', [deskX - 0.1, 0.755, deskZ + 0.1], { r: 0.006 }),
   ));
   scene.add(
-    box(0.2, 0.04, 0.14, '#7d5566', [0.5, 0.765, -1.42], { r: 0.008 }),
-    box(0.18, 0.035, 0.13, '#5f7a6c', [0.5, 0.803, -1.42], { r: 0.008 }),
-    box(0.19, 0.03, 0.12, '#d8b46a', [0.51, 0.835, -1.42], { r: 0.008 }),
+    box(0.2, 0.04, 0.14, C.lightPink, [deskX - 0.48, 0.765, deskZ - 0.12], { r: 0.008 }),
+    box(0.18, 0.035, 0.13, C.babyBlue, [deskX - 0.48, 0.803, deskZ - 0.12], { r: 0.008 }),
+    box(0.19, 0.03, 0.12, '#2d3a57', [deskX - 0.47, 0.835, deskZ - 0.12], { r: 0.008 }),
   );
 
-  // 台灯（点一下开关）
+  // 台灯
   const shadeMat = new THREE.MeshStandardMaterial({ color: '#f2d3a4', emissive: '#ffb966', emissiveIntensity: 0.8, roughness: 0.8 });
   const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.12, 0.13, 32, 1, true), shadeMat);
-  shade.position.set(1.32, 1.06, -1.38);
-  const lampLight = new THREE.PointLight('#ffb56e', 3.2, 7, 1.6);
-  lampLight.position.set(1.3, 1.02, -1.25);
+  const lampX = deskX + 0.42;
+  const lampZ = deskZ - 0.08;
+  shade.position.set(lampX, 1.06, lampZ);
+  const lampLight = new THREE.PointLight('#ffb56e', 3.2, 8, 1.6);
+  lampLight.position.set(lampX - 0.02, 1.02, lampZ + 0.13);
   lampLight.castShadow = true;
   lampLight.shadow.mapSize.set(1024, 1024);
   lampLight.shadow.radius = 6;
   lampLight.shadow.bias = -0.002;
-  add(group('lamp', '台灯', [1.32, 1.2, -1.38],
-    cyl(0.07, 0.08, 0.03, '#5b4433', [1.32, 0.76, -1.38]),
-    cyl(0.012, 0.012, 0.28, '#5b4433', [1.32, 0.9, -1.38]),
+  add(group('lamp', '台灯', [lampX, 1.2, lampZ],
+    cyl(0.07, 0.08, 0.03, '#5b4433', [lampX, 0.76, lampZ]),
+    cyl(0.012, 0.012, 0.28, '#5b4433', [lampX, 0.9, lampZ]),
     shade, lampLight,
   ));
 
-  // 绿植
-  const leaves = [[0, 0.62, 0, 0.16], [0.09, 0.72, 0.03, 0.12], [-0.08, 0.74, -0.02, 0.12], [0.02, 0.85, 0.02, 0.11]]
-    .map(([x, y, z, r]) => ball(r, '#6f8a5f', [1.4 + x, y, -0.72 + z]));
-  scene.add(cyl(0.14, 0.11, 0.32, '#c98f6f', [1.4, 0.16, -0.72]), ...leaves);
+  // 双人床（深色床单被子、两个枕头、玩偶）
+  const bedX = -0.8;
+  const bedW = 1.6;
+  const bedL = 2.1;
+  const bedZ = -hz + bedL / 2;
+  scene.add(
+    box(bedW + 0.06, 0.28, bedL, C.woodDark, [bedX, 0.14, bedZ]),
+    box(bedW + 0.06, 1.0, 0.09, C.woodDark, [bedX, 0.5, -hz + 0.05], { r: 0.04 }),
+    box(bedW, 0.18, bedL - 0.08, C.sheet, [bedX, 0.37, bedZ + 0.02], { r: 0.06 }),
+    box(bedW + 0.04, 0.07, 1.35, C.duvet, [bedX, 0.495, bedZ + 0.37], { r: 0.035 }),
+    box(bedW + 0.06, 0.075, 0.22, '#33405e', [bedX, 0.5, bedZ - 0.33], { r: 0.035 }),
+  );
+  const pillowL = box(0.62, 0.13, 0.36, C.pillowBlue, [bedX - 0.37, 0.53, -hz + 0.32], { r: 0.06 });
+  const pillowR = box(0.62, 0.13, 0.36, C.pillowPink, [bedX + 0.37, 0.53, -hz + 0.32], { r: 0.06 });
+  const bunny = bunnyPlush();
+  bunny.position.set(bedX, 0.46, -hz + 0.22);
+  const bigDog = dogPlush('#e7cfa9', '#c9a57c');
+  bigDog.scale.setScalar(1.7);
+  bigDog.position.set(bedX + 0.42, 0.46, -hz + 0.66);
+  bigDog.rotation.y = -0.25;
+  const smallDog = dogPlush('#c7a07a', '#8f6a4b');
+  smallDog.scale.setScalar(1.25);
+  smallDog.position.set(bedX + 0.1, 0.46, -hz + 0.64);
+  smallDog.rotation.y = 0.35;
+  scene.add(bunny, bigDog, smallDog);
+  add(group('pillow', '枕头', [bedX, 0.95, -hz + 0.32], pillowL, pillowR));
 
-  // 床头柜 + 收音机 + 马克杯
-  scene.add(box(0.42, 0.5, 0.4, '#8b6447', [-0.22, 0.25, -1.36]));
-  scene.add(box(0.36, 0.008, 0.004, '#5e4031', [-0.22, 0.32, -1.155], { r: 0.002, cast: false }));
-  scene.add(cyl(0.035, 0.032, 0.08, '#f1e6d8', [-0.06, 0.54, -1.24]));
-  const grille = cyl(0.055, 0.055, 0.01, '#5a3d2b', [-0.29, 0.6, -1.3]);
+  // 两个床头柜：左边放马克杯，右边放收音机
+  const nsZ = -hz + 0.24;
+  scene.add(box(0.4, 0.5, 0.4, C.wood, [bedX - bedW / 2 - 0.27, 0.25, nsZ]));
+  scene.add(cyl(0.035, 0.032, 0.08, '#2d3a57', [bedX - bedW / 2 - 0.27, 0.54, nsZ + 0.05]));
+  const rx = bedX + bedW / 2 + 0.3;
+  scene.add(box(0.42, 0.5, 0.4, C.wood, [rx, 0.25, nsZ]));
+  const grille = cyl(0.055, 0.055, 0.01, '#5a3d2b', [rx - 0.07, 0.6, nsZ + 0.06]);
   grille.rotation.x = Math.PI / 2;
-  const antenna = cyl(0.005, 0.005, 0.3, '#c9b8a3', [-0.1, 0.8, -1.4]);
+  const antenna = cyl(0.005, 0.005, 0.3, '#c9b8a3', [rx + 0.12, 0.8, nsZ - 0.04]);
   antenna.rotation.z = -0.5;
-  add(group('radio', '收音机', [-0.22, 0.78, -1.36],
-    box(0.32, 0.18, 0.12, '#b07a52', [-0.22, 0.59, -1.36], { r: 0.03 }),
+  add(group('radio', '收音机', [rx, 0.78, nsZ],
+    box(0.32, 0.18, 0.12, '#b07a52', [rx, 0.59, nsZ], { r: 0.03 }),
     grille,
-    cyl(0.018, 0.018, 0.02, '#e9d8bf', [-0.12, 0.62, -1.3]),
+    cyl(0.018, 0.018, 0.02, '#e9d8bf', [rx + 0.1, 0.62, nsZ + 0.06]),
     antenna,
   ));
 
-  // 墙上的相框（以后放你们的合照）
+  // 相框（以后放你们的合照）
   scene.add(
-    box(0.42, 0.34, 0.03, '#f1e6d8', [-0.2, 1.55, -S + 0.02], { r: 0.012, cast: false }),
-    box(0.34, 0.26, 0.01, '#c7a58a', [-0.2, 1.55, -S + 0.04], { r: 0.004, cast: false }),
+    box(0.42, 0.34, 0.03, '#f6efe6', [rx + 0.05, 1.55, -hz + 0.02], { r: 0.012, cast: false }),
+    box(0.34, 0.26, 0.01, '#bcd0e0', [rx + 0.05, 1.55, -hz + 0.04], { r: 0.004, cast: false }),
   );
 
-  // 床 + 枕头 + 拖鞋
-  const pillow = box(0.66, 0.13, 0.36, '#f5ece3', [-1.05, 0.55, -1.3], { r: 0.06 });
-  scene.add(
-    box(1.12, 0.28, 2.0, '#7a5845', [-1.05, 0.14, -0.6]),
-    box(1.12, 0.85, 0.08, '#7a5845', [-1.05, 0.43, -1.58], { r: 0.04 }),
-    box(1.04, 0.16, 1.92, '#efe4d8', [-1.05, 0.36, -0.6], { r: 0.06 }),
-    box(1.08, 0.07, 1.25, '#b58a9b', [-1.05, 0.46, -0.22], { r: 0.035 }),
-    box(0.1, 0.04, 0.22, '#e8c7cf', [-0.36, 0.02, -0.28], { r: 0.02 }),
-    box(0.1, 0.04, 0.22, '#e8c7cf', [-0.22, 0.02, -0.24], { r: 0.02 }),
-  );
-  add(group('pillow', '枕头', [-1.05, 0.72, -1.3], pillow));
-
-  // 床上方的串灯（暖光，不闪）
+  // 床头上方的串灯
   const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffd59a' });
-  for (let i = 0; i <= 12; i++) {
-    const t = i / 12;
-    const z = -1.45 + t * 1.6;
-    const y = 2.25 - Math.sin(t * Math.PI) * 0.18;
+  const bulbs = [];
+  for (let i = 0; i <= 14; i++) {
+    const t = i / 14;
+    const x = bedX - 0.95 + t * 1.9;
+    const y = 2.2 - Math.sin(t * Math.PI) * 0.2;
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), bulbMat);
-    bulb.position.set(-S + 0.06, y, z);
+    bulb.position.set(x, y, -hz + 0.05);
+    bulbs.push(bulb);
     scene.add(bulb);
   }
 
+  // 拖鞋（浅粉）
+  scene.add(
+    box(0.1, 0.04, 0.22, C.lightPink, [0.1, 0.02, -0.55], { r: 0.02 }),
+    box(0.1, 0.04, 0.22, C.lightPink, [0.24, 0.02, -0.51], { r: 0.02 }),
+  );
+
   // 储物柜（商店）
+  const cabX = -hx + 0.25;
+  const cabZ = 0.95;
   const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.06), new THREE.MeshStandardMaterial({ color: '#f0c46b', emissive: '#c98a2b', emissiveIntensity: 0.4 }));
-  star.position.set(-1.35, 0.85, 1.05);
-  add(group('shop', '小柜子', [-1.35, 1.0, 1.05],
-    box(0.45, 0.75, 0.75, '#8a6a50', [-1.35, 0.375, 1.05]),
-    box(0.01, 0.3, 0.66, '#9c7a5e', [-1.12, 0.55, 1.05], { r: 0.005 }),
-    box(0.01, 0.3, 0.66, '#9c7a5e', [-1.12, 0.2, 1.05], { r: 0.005 }),
-    cyl(0.02, 0.02, 0.02, '#e7c48a', [-1.11, 0.55, 1.05]),
-    cyl(0.02, 0.02, 0.02, '#e7c48a', [-1.11, 0.2, 1.05]),
+  star.position.set(cabX, 0.85, cabZ);
+  add(group('shop', '小柜子', [cabX, 1.0, cabZ],
+    box(0.45, 0.75, 0.75, C.wood, [cabX, 0.375, cabZ]),
+    box(0.01, 0.3, 0.66, '#9c7a5e', [cabX + 0.23, 0.55, cabZ], { r: 0.005 }),
+    box(0.01, 0.3, 0.66, '#9c7a5e', [cabX + 0.23, 0.2, cabZ], { r: 0.005 }),
+    cyl(0.02, 0.02, 0.02, '#e7c48a', [cabX + 0.24, 0.55, cabZ]),
+    cyl(0.02, 0.02, 0.02, '#e7c48a', [cabX + 0.24, 0.2, cabZ]),
     star,
   ));
 
   // 墙上的留言板
-  const notes = [['#f3e0a8', 0.75, 1.72, 0.12], ['#f0c4c0', 1.05, 1.65, -0.08], ['#cfe0c4', 0.85, 1.45, 0.05], ['#e9e2f2', 1.12, 1.43, 0.1]]
-    .map(([c, z, y, rot]) => {
-      const n = box(0.008, 0.15, 0.15, c, [-S + 0.046, y, z], { r: 0.003, cast: false });
+  const notes = [['#f3e0a8', -0.12, 0.12, 0.12], ['#f2c9d4', 0.17, 0.05, -0.08], ['#bcd8ee', -0.04, -0.15, 0.05], ['#e9e2f2', 0.22, -0.17, 0.1]]
+    .map(([c, dz, dy, rot]) => {
+      const n = box(0.008, 0.15, 0.15, c, [-hx + 0.046, 1.6 + dy, cabZ + dz], { r: 0.003, cast: false });
       n.rotation.x = rot;
       return n;
     });
-  add(group('board', '留言板', [-S + 0.05, 1.92, 0.92],
-    box(0.04, 0.6, 0.78, '#a98257', [-S + 0.02, 1.58, 0.92], { r: 0.015, cast: false }),
+  add(group('board', '留言板', [-hx + 0.05, 1.95, cabZ],
+    box(0.04, 0.6, 0.78, '#a98257', [-hx + 0.02, 1.6, cabZ], { r: 0.015, cast: false }),
     ...notes,
   ));
 
   // 小房子窝 + 狗碗
   const house = buildHouse();
-  const roofTop = new THREE.Vector3(0, HOUSE.h + 0.5, 0).applyEuler(house.rotation).add(house.position);
-  add(group('house', '小狗的家', roofTop.toArray(), house));
+  add(group('house', '小狗的家', [HOUSE.x, HOUSE.h + 0.55, HOUSE.z], house));
   scene.add(
-    cyl(0.1, 0.08, 0.06, '#c9796a', [-0.75, 0.03, 1.45]),
-    cyl(0.08, 0.08, 0.01, '#5d7fa3', [-0.75, 0.06, 1.45], { cast: false }),
+    cyl(0.1, 0.08, 0.06, C.babyBlue, [-1.3, 0.03, 1.55]),
+    cyl(0.08, 0.08, 0.01, '#7a4b30', [-1.3, 0.06, 1.55], { cast: false }),
   );
 
-  // 环境光：整体暗、暖
-  scene.add(new THREE.HemisphereLight('#ffd9b0', '#3a281e', 0.85));
-  const fill = new THREE.PointLight('#ffc79a', 1.4, 6, 1.5);
-  fill.position.set(0.4, 2.3, 1.0);
-  scene.add(fill);
+  // —— 灯光 ——
+  const hemi = new THREE.HemisphereLight('#ffd9b0', '#3a281e', 0.9);
+  const fill = new THREE.PointLight('#ffc79a', 1.6, 7, 1.5);
+  fill.position.set(0, 2.4, 1.0);
+  const sky = new THREE.DirectionalLight('#7f95c9', 0.35);
+  sky.position.set(1.45, 3.2, -4.5);
+  sky.target.position.set(0, 0, 0.8);
+  sky.castShadow = true;
+  sky.shadow.mapSize.set(2048, 2048);
+  sky.shadow.radius = 4;
+  sky.shadow.bias = -0.0015;
+  Object.assign(sky.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 12 });
+  scene.add(hemi, fill, sky, sky.target);
 
-  return { interactives, lampLight, shadeMat, stars };
+  // 白天 / 晚上
+  const screenMat = screen.material;
+  function setTheme(mode) {
+    const day = mode === 'day';
+    scene.background = new THREE.Color(day ? '#ffffff' : '#16110f');
+    win.day.visible = day;
+    win.night.visible = !day;
+    hemi.color.set(day ? '#ffffff' : '#ffd9b0');
+    hemi.groundColor.set(day ? '#cdbfb0' : '#3a281e');
+    hemi.intensity = day ? 1.9 : 0.95;
+    fill.intensity = day ? 0.6 : 1.6;
+    fill.color.set(day ? '#ffffff' : '#ffc79a');
+    sky.color.set(day ? '#fff1dc' : '#7f95c9');
+    sky.intensity = day ? 2.6 : 0.35;
+    bulbMat.color.set(day ? '#f1e3cc' : '#ffd59a');
+    screenMat.emissiveIntensity = day ? 0.15 : 0.45;
+  }
+
+  return { interactives, lampLight, shadeMat, stars: win.stars, setTheme };
 }
 
 // 啃骨头时放在地上的骨头

@@ -18,10 +18,10 @@ export const SPOTS = [
     enter: ['Lie_start', 'Lie_Sleep_start'], loop: 'Lie_Sleep_loop', exit: ['Lie_Sleep_end', 'Lie_end'],
     react: ['Lie_Sleep_end', 'Lie_loop_2', 'Lie_Sleep_start'], // 在门洞里不站起来，免得撞到门框
   },
-  { id: 'bed', name: '趴在床上', pos: [-1.05, SURFACE.blanket, -0.35], face: 0.4, enter: ['Lie_start'], loop: 'Lie_loop_1', exit: ['Lie_end'], onBed: true },
-  { id: 'bone', name: '在地毯上啃骨头', pos: [-0.3, SURFACE.rug, 0.85], face: 1.2, enter: ['EatDrink_start'], loop: 'Eat_loop', exit: ['EatDrink_end'], bone: true },
-  { id: 'rug', name: '坐在地毯上', pos: [0.1, SURFACE.rug, 0.95], face: 0.75, enter: ['Sitting_start'], loop: 'Sitting_loop_1', exit: ['Sitting_end'] },
-  { id: 'bowl', name: '在碗边喝水', pos: [-0.75, SURFACE.floor, 1.0], face: 0, enter: ['EatDrink_start'], loop: 'Drink_loop', exit: ['EatDrink_end'] },
+  { id: 'bed', name: '趴在床上', pos: [-0.6, SURFACE.duvet, -0.25], face: 0.5, enter: ['Lie_start'], loop: 'Lie_loop_1', exit: ['Lie_end'], onBed: true },
+  { id: 'bone', name: '在地毯上啃骨头', pos: [-0.55, SURFACE.rug, 0.95], face: 1.2, enter: ['EatDrink_start'], loop: 'Eat_loop', exit: ['EatDrink_end'], bone: true },
+  { id: 'rug', name: '坐在地毯上', pos: [-0.05, SURFACE.rug, 1.1], face: 0.75, enter: ['Sitting_start'], loop: 'Sitting_loop_1', exit: ['Sitting_end'] },
+  { id: 'bowl', name: '在碗边喝水', pos: [-1.3, SURFACE.floor, 1.1], face: 0, enter: ['EatDrink_start'], loop: 'Drink_loop', exit: ['EatDrink_end'] },
 ];
 const HOUSE_SIT = {
   id: 'houseSit', name: '坐在家门口', pos: [doorMat.x, SURFACE.floor, doorMat.z], face: doorMat.face,
@@ -35,10 +35,9 @@ const STAND_REACTIONS = [
 
 // 走路时要绕开的家具（圆形近似）
 const OBSTACLES = [
-  { x: HOUSE.x, z: HOUSE.z, r: 0.8 },
-  { x: -1.35, z: 1.05, r: 0.5 },
-  { x: 0.9, z: -1.3, r: 0.6 },
-  { x: 1.4, z: -0.72, r: 0.25 },
+  { x: HOUSE.x, z: HOUSE.z, r: 0.7 },
+  { x: -1.95, z: 0.95, r: 0.5 },
+  { x: 1.45, z: -1.48, r: 0.7 },
 ];
 
 async function texture(name, srgb) {
@@ -72,7 +71,7 @@ function planPath(a, b) {
     if (away.length() >= o.r || t <= 0 || t >= 1) continue;
     if (away.lengthSq() < 1e-6) away.set(-ab.y, ab.x);
     away.normalize().multiplyScalar(o.r + 0.12);
-    const detour = { x: THREE.MathUtils.clamp(o.x + away.x, -1.45, 1.45), z: THREE.MathUtils.clamp(o.z + away.y, -1.45, 1.45) };
+    const detour = { x: THREE.MathUtils.clamp(o.x + away.x, -2.0, 2.0), z: THREE.MathUtils.clamp(o.z + away.y, -1.6, 1.6) };
     pts.splice(pts.length - 1, 0, detour);
   }
   return pts;
@@ -181,7 +180,7 @@ export async function loadDog(scene) {
     holder.rotation.y = s.face;
     bone.visible = !!s.bone;
     if (s.bone) {
-      const ahead = new THREE.Vector3(Math.sin(s.face), 0, Math.cos(s.face)).multiplyScalar(0.42);
+      const ahead = new THREE.Vector3(Math.sin(s.face), 0, Math.cos(s.face)).multiplyScalar(0.36);
       bone.position.set(s.pos[0] + ahead.x, surfaceY + 0.03, s.pos[2] + ahead.z);
       bone.rotation.y = s.face + 0.4;
     }
@@ -265,9 +264,9 @@ export async function loadDog(scene) {
     bone.visible = false;
     await playSeq(spot.exit);
     if (spot.onBed) {
-      await turnTo(Math.atan2(0.6, 0.3));
-      await trotTo(-0.62, -0.15);
-      await hopDown(-0.2, 0.05);
+      await turnTo(Math.PI / 2);
+      await trotTo(-0.18, -0.2);
+      await hopDown(0.4, -0.05);
     } else if (spot.id === 'house') {
       // 从门洞里走出来
       await trotTo(doorMat.x, doorMat.z);
