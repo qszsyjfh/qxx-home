@@ -9,7 +9,7 @@ const FEATURES = {
   board: ['留言板', '你们俩的留言会贴在这面墙上，阶段 5 开放。'],
   radio: ['收音机', '他录给你的声音会在这里播放，阶段 6 开放。'],
   shop: ['小柜子', '用星星换狗罐头和小惊喜，阶段 3 开放。'],
-  dogbed: ['狗窝', '小狗的家。戳戳小狗试试看。'],
+  house: ['小狗的家', '喂食、玩耍、梳毛都在这里，阶段 2 开放。'],
 };
 
 const canvas = document.getElementById('scene');
@@ -24,29 +24,57 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#16110f');
 
-// 等距视角的正交相机
+// —— 等距视角的正交相机，可拖动、捏合缩放、双击切换 ——
 const camera = new THREE.OrthographicCamera();
-const target = new THREE.Vector3(0, 0.9, 0);
-camera.position.copy(target).add(new THREE.Vector3(1, 0.95, 1).normalize().multiplyScalar(20));
-camera.lookAt(target);
+const CENTER = new THREE.Vector3(0, 1.2, 0);
+const DIR = new THREE.Vector3(1, 0.95, 1).normalize();
+const ZOOM_FULL = 1;
+const ZOOM_CLOSE = 1.38;
+const view = { zoom: ZOOM_CLOSE, targetZoom: ZOOM_CLOSE, pan: new THREE.Vector2(), targetPan: new THREE.Vector2() };
+let baseW = 4.6;
+let baseH = 10;
+const right = new THREE.Vector3();
+const up = new THREE.Vector3();
+camera.position.copy(CENTER).addScaledVector(DIR, 20);
+camera.lookAt(CENTER);
+right.setFromMatrixColumn(camera.matrixWorld, 0);
+up.setFromMatrixColumn(camera.matrixWorld, 1);
 
 function resize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
   renderer.setSize(w, h, false);
   const aspect = w / h;
-  const viewW = Math.max(4.6, 4.4 * aspect);
-  const viewH = viewW / aspect;
-  camera.left = -viewW / 2;
-  camera.right = viewW / 2;
-  camera.top = viewH / 2;
-  camera.bottom = -viewH / 2;
+  baseW = Math.max(4.6, 4.4 * aspect);
+  baseH = baseW / aspect;
+  camera.left = -baseW / 2;
+  camera.right = baseW / 2;
+  camera.top = baseH / 2;
+  camera.bottom = -baseH / 2;
   camera.near = 0.1;
   camera.far = 100;
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
 resize();
+
+// 限制拖动范围：放大越多，能拖得越远，但不会拖出房间
+function clampPan(p, zoom) {
+  const maxX = Math.max(0, (2.4 - baseW / zoom / 2));
+  const maxY = Math.max(0, (2.3 - baseH / zoom / 2));
+  p.x = THREE.MathUtils.clamp(p.x, -maxX, maxX);
+  p.y = THREE.MathUtils.clamp(p.y, -maxY, maxY);
+}
+
+function applyView(dt) {
+  const k = Math.min(1, dt * 10);
+  view.zoom += (view.targetZoom - view.zoom) * k;
+  clampPan(view.targetPan, view.targetZoom);
+  view.pan.lerp(view.targetPan, k);
+  camera.zoom = view.zoom;
+  camera.position.copy(CENTER).addScaledVector(DIR, 20).addScaledVector(right, view.pan.x).addScaledVector(up, view.pan.y);
+  camera.updateProjectionMatrix();
+}
 
 const room = buildRoom(scene);
 const clickables = [...room.interactives];
@@ -68,15 +96,14 @@ room.interactives.filter((g) => g.userData.id !== 'lamp').forEach(addLabel);
 const tmp = new THREE.Vector3();
 function updateLabels() {
   for (const [obj, el] of labels) {
-    // 小狗在狗窝里时，只显示“小狗”标签，避免两个标签叠在一起
-    el.hidden = obj.userData.id === 'dogbed' && dog?.spot.id === 'dogbed';
     tmp.copy(obj.userData.anchor).project(camera);
-    el.style.left = ((tmp.x + 1) / 2) * window.innerWidth + 'px';
+    const half = el.offsetWidth / 2 + 6;
+    el.style.left = THREE.MathUtils.clamp(((tmp.x + 1) / 2) * window.innerWidth, half, window.innerWidth - half) + 'px';
     el.style.top = ((1 - tmp.y) / 2) * window.innerHeight - 6 + 'px';
   }
 }
 
-// —— 点击 ——
+// —— 弹出说明 ——
 const sheet = document.getElementById('sheet');
 function openSheet(title, text) {
   document.getElementById('sheetTitle').textContent = title;
@@ -87,7 +114,7 @@ document.getElementById('sheetClose').onclick = () => { sheet.hidden = true; };
 sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.hidden = true; });
 
 let lampOn = true;
-function activate(id) {
+async function activate(id) {
   document.getElementById('hint').style.opacity = 0;
   if (id === 'dog') return dog?.poke();
   if (id === 'lamp') {
@@ -96,21 +123,91 @@ function activate(id) {
     room.shadeMat.emissiveIntensity = lampOn ? 0.8 : 0.15;
     return;
   }
+  if (id === 'house' && dog) {
+    await dog.goHome();
+  }
   const f = FEATURES[id];
   if (f) openSheet(...f);
 }
 
+// —— 手势：单指拖动、双指捏合、点一下、双击 ——
 const ray = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
-canvas.addEventListener('click', (e) => {
-  ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+function pick(x, y) {
+  ndc.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
+  if (dog && ray.intersectObject(dog.hitbox, false).length) return 'dog'; // 小狗优先
   const hit = ray.intersectObjects(clickables, true)[0];
-  if (!hit) return;
-  let o = hit.object;
+  let o = hit?.object;
   while (o && !o.userData.id) o = o.parent;
-  if (o) activate(o.userData.id);
+  return o?.userData.id;
+}
+
+const pointers = new Map();
+let gesture = null;
+let lastTap = { t: 0, x: 0, y: 0 };
+
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) {
+    gesture = { type: 'maybeTap', startX: e.clientX, startY: e.clientY, t: performance.now(), pan: view.targetPan.clone() };
+  } else if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    gesture = { type: 'pinch', dist: Math.hypot(a.x - b.x, a.y - b.y), zoom: view.targetZoom };
+  }
 });
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (!gesture) return;
+  if (gesture.type === 'pinch' && pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    view.targetZoom = THREE.MathUtils.clamp(gesture.zoom * d / gesture.dist, ZOOM_FULL, 2.6);
+    return;
+  }
+  const dx = e.clientX - gesture.startX;
+  const dy = e.clientY - gesture.startY;
+  if (gesture.type === 'maybeTap' && Math.hypot(dx, dy) > 8) gesture.type = 'pan';
+  if (gesture.type === 'pan') {
+    const unitsPerPx = baseW / view.targetZoom / window.innerWidth;
+    view.targetPan.set(gesture.pan.x - dx * unitsPerPx, gesture.pan.y + dy * unitsPerPx);
+  }
+});
+
+function endPointer(e) {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.delete(e.pointerId);
+  if (gesture?.type === 'maybeTap' && pointers.size === 0) {
+    const now = performance.now();
+    const isDouble = now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30;
+    if (isDouble) {
+      clearTimeout(lastTap.timer);
+      lastTap = { t: 0, x: 0, y: 0 };
+      const closer = view.targetZoom < (ZOOM_FULL + ZOOM_CLOSE) / 2;
+      view.targetZoom = closer ? ZOOM_CLOSE : ZOOM_FULL;
+      if (!closer) view.targetPan.set(0, 0);
+    } else {
+      const id = pick(e.clientX, e.clientY);
+      // 小狗马上反应；其他东西稍等一下，确认不是双击
+      if (id === 'dog') activate(id);
+      lastTap = { t: now, x: e.clientX, y: e.clientY, timer: id && id !== 'dog' ? setTimeout(() => activate(id), 260) : null };
+    }
+  }
+  if (pointers.size === 0) gesture = null;
+  else if (pointers.size === 1) {
+    const [p] = [...pointers.values()];
+    gesture = { type: 'pan', startX: p.x, startY: p.y, pan: view.targetPan.clone() };
+  }
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  view.targetZoom = THREE.MathUtils.clamp(view.targetZoom * (e.deltaY < 0 ? 1.1 : 0.9), ZOOM_FULL, 2.6);
+}, { passive: false });
 
 // —— 主循环 ——
 const clock = new THREE.Clock();
@@ -118,6 +215,7 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   const t = clock.elapsedTime;
   for (const s of room.stars) s.material.opacity = 0.65 + 0.35 * Math.sin(t * 0.5 + s.userData.phase);
+  applyView(dt);
   dog?.update(dt);
   updateLabels();
   renderer.render(scene, camera);
@@ -128,8 +226,7 @@ const loading = document.getElementById('loading');
 loadDog(scene)
   .then((d) => {
     dog = d;
-    if (import.meta.env.DEV) window.__app = { scene, camera, dog: d, THREE };
-    clickables.push(d.object);
+    if (import.meta.env.DEV) window.__app = { scene, camera, dog: d, view, THREE };
     addLabel(d.object);
     loading.classList.add('done');
   })

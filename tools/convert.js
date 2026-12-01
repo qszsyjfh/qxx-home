@@ -91,6 +91,40 @@ async function inspect() {
   window.__root = root;
 }
 
+const SAMPLE_FPS = 15;
+function measureLowest(root, clips) {
+  let mesh;
+  root.traverse((o) => { if (o.isSkinnedMesh) mesh = o; });
+  const mixer = new THREE.AnimationMixer(root);
+  const v = new THREE.Vector3();
+  const count = mesh.geometry.attributes.position.count;
+  const out = { fps: SAMPLE_FPS, clips: {} };
+  for (const clip of clips) {
+    mixer.stopAllAction();
+    const action = mixer.clipAction(clip);
+    action.reset().play();
+    const lows = [];
+    const steps = Math.max(1, Math.round(clip.duration * SAMPLE_FPS));
+    for (let i = 0; i <= steps; i++) {
+      action.time = Math.min(clip.duration, i / SAMPLE_FPS);
+      mixer.update(0);
+      root.updateMatrixWorld(true);
+      let low = Infinity;
+      for (let k = 0; k < count; k += 3) {
+        mesh.getVertexPosition(k, v);
+        v.applyMatrix4(mesh.matrixWorld);
+        if (v.y < low) low = v.y;
+      }
+      lows.push(+low.toFixed(4));
+    }
+    out.clips[clip.name] = lows;
+    mixer.uncacheAction(clip);
+  }
+  const summary = Object.entries(out.clips).map(([n, a]) => `${n}:${Math.min(...a).toFixed(3)}~${Math.max(...a).toFixed(3)}`);
+  log('各动作最低点（米）', summary.join('  '));
+  return out;
+}
+
 async function toBlob(canvas, quality) {
   return new Promise((r) => canvas.toBlob(r, 'image/webp', quality));
 }
@@ -134,6 +168,10 @@ async function convert() {
   log('保留动作', clips.length, '个，开始导出 GLB…');
   const glb = await new GLTFExporter().parseAsync(root, { binary: true, animations: clips, onlyVisible: false });
   await save('puppy.glb', glb);
+
+  // 测量每个动作每一刻身体的最低点，运行时用来把小狗正好放在地面/床面上，避免穿模
+  const offsets = measureLowest(root, clips);
+  await save('offsets.json', JSON.stringify(offsets));
 
   for (const [src, out, q] of TEXTURES) {
     const img = new Image();

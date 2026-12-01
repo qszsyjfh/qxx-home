@@ -7,7 +7,8 @@ import crypto from 'node:crypto';
 
 const SRC = 'assets-private/build';
 const OUT = 'src/generated/assets.js';
-const FILES = ['puppy.glb', 'albedo.webp', 'normal.webp', 'roughness.webp', 'ao.webp'];
+const FILES = ['puppy.glb', 'offsets.json', 'albedo.webp', 'normal.webp', 'roughness.webp', 'ao.webp'];
+const GZIP = /\.(glb|json)$/;
 
 const key = crypto.randomBytes(32);
 const items = {};
@@ -20,11 +21,11 @@ for (const name of FILES) {
     process.exit(1);
   }
   const raw = fs.readFileSync(file);
-  const packed = name.endsWith('.glb') ? zlib.gzipSync(raw, { level: 9 }) : raw;
+  const packed = GZIP.test(name) ? zlib.gzipSync(raw, { level: 9 }) : raw;
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
   const data = Buffer.concat([cipher.update(packed), cipher.final(), cipher.getAuthTag()]);
-  items[name] = { iv: iv.toString('base64'), gz: name.endsWith('.glb'), data: data.toString('base64') };
+  items[name] = { iv: iv.toString('base64'), gz: GZIP.test(name), data: data.toString('base64') };
   total += data.length;
   console.log(`${name}: ${(raw.length / 1024).toFixed(0)} KB → ${(data.length / 1024).toFixed(0)} KB`);
 }
