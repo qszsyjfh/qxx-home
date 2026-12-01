@@ -31,7 +31,7 @@ const CENTER = new THREE.Vector3(0, 0.8, 0.1);
 const DIR = new THREE.Vector3(1, 1.45, 1).normalize();
 const ZOOM_FULL = 1;
 const ZOOM_CLOSE = 1.38;
-const ZOOM_MAX = 6;
+const ZOOM_MAX = 12;
 const START_PAN = new THREE.Vector2(0.35, 0);
 const view = { zoom: ZOOM_CLOSE, targetZoom: ZOOM_CLOSE, pan: START_PAN.clone(), targetPan: START_PAN.clone() };
 let baseW = 4.6;
@@ -116,7 +116,7 @@ function addLabel(obj) {
   labelsEl.appendChild(el);
   labels.set(obj, el);
 }
-room.interactives.filter((g) => g.userData.label).forEach(addLabel);
+// 不显示文字标签（她自己探索）；需要时改成：room.interactives.filter((g) => g.userData.label).forEach(addLabel);
 
 const tmp = new THREE.Vector3();
 function updateLabels() {
@@ -151,7 +151,7 @@ async function activate(id) {
     room.shadeMat.emissiveIntensity = lampOn ? 0.8 : 0.15;
     return;
   }
-  if (id === 'desk') return focusOn(clickables.find((g) => g.userData.id === 'desk').userData.anchor, 3.3);
+  if (id === 'desk') return focusOn(clickables.find((g) => g.userData.id === 'desk').userData.anchor, 5);
   if (id === 'duck') return duckSay();
   if (id === 'calendar') return room.flipCalendar();
   if (id === 'house' && dog) {
@@ -311,7 +311,6 @@ loadDog(scene)
   .then((d) => {
     dog = d;
     if (import.meta.env.DEV) window.__app = { scene, camera, dog: d, view, THREE };
-    addLabel(d.object);
     loading.classList.add('done');
   })
   .catch((err) => {

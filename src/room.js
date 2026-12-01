@@ -63,11 +63,12 @@ function group(id, label, anchor, ...children) {
 }
 
 // 用画布画贴图（文字、图案）
-function canvasTexture(w, h, draw) {
+function canvasTexture(w, h, draw, scale = 3) {
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = w * scale;
+  canvas.height = h * scale;
   const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
   draw(ctx, w, h);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -396,7 +397,7 @@ export function buildRoom(scene) {
   };
   scene.add(chair(hers, C.navy), chair(his, C.babyBlue));
 
-  // 她：贴满贴纸的笔记本，屏幕上滚动代码
+  // 她：显示器 + 机箱，屏幕上滚动代码
   const code = canvasTexture(512, 320, () => {});
   let codeOffset = 0;
   const drawCode = (ctx, W, Hc) => {
@@ -412,47 +413,72 @@ export function buildRoom(scene) {
   code.userData.draw(drawCode);
   updaters.push(() => { codeOffset++; code.userData.draw(drawCode); });
   const screenMat = new THREE.MeshStandardMaterial({ map: code, emissive: '#ffffff', emissiveMap: code, emissiveIntensity: 0.55, roughness: 0.5 });
-  const lid = new THREE.Group();
-  lid.add(box(0.42, 0.28, 0.015, '#2a2c33', [0, 0.14, 0], { r: 0.008 }));
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.24), screenMat);
-  screen.position.set(0, 0.14, 0.009);
-  lid.add(screen);
-  for (const [x, y, c] of [[-0.12, 0.2, C.lightPink], [0.1, 0.07, '#9ece6a'], [0.13, 0.21, C.babyBlue], [-0.08, 0.06, '#e0af68']]) {
-    const st = new THREE.Mesh(new THREE.CircleGeometry(0.025, 16), mat(c));
-    st.position.set(x, y, -0.009);
-    st.rotation.y = Math.PI;
-    lid.add(st);
-  }
-  lid.position.set(hers - 0.05, top, deskZ - 0.14);
-  lid.rotation.x = -0.25;
+  // 显示器
+  const monX = hers - 0.05;
+  const monZ = deskZ - 0.17;
+  const monitor = new THREE.Group();
+  monitor.add(
+    box(0.22, 0.012, 0.13, '#1c1d22', [0, 0.006, 0.02], { r: 0.005 }),
+    box(0.045, 0.17, 0.03, '#1c1d22', [0, 0.095, -0.01], { r: 0.008 }),
+    box(0.58, 0.35, 0.03, '#1c1d22', [0, 0.33, 0], { r: 0.01 }),
+  );
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.31), screenMat);
+  screen.position.set(0, 0.33, 0.016);
+  monitor.add(screen);
   const note = canvasTexture(128, 128, (ctx, W, Hc) => {
     ctx.fillStyle = '#f7e08c'; ctx.fillRect(0, 0, W, Hc);
     ctx.fillStyle = '#5a4a2a'; ctx.font = `600 30px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('早点睡', W / 2, Hc / 2);
   });
-  const sticky = texturedPlane(0.07, 0.07, note, [0.17, 0.25, 0.012]);
+  const sticky = texturedPlane(0.075, 0.075, note, [0.25, 0.46, 0.017]);
   sticky.rotation.z = -0.15;
-  lid.add(sticky);
-  const keyboardMat = new THREE.MeshStandardMaterial({ color: '#16171c', emissive: '#2f5fb4', emissiveIntensity: 0, roughness: 0.7 });
-  add(group('computer', '电脑', [hers - 0.05, 1.15, deskZ - 0.14],
-    box(0.42, 0.015, 0.28, '#2a2c33', [hers - 0.05, top + 0.008, deskZ - 0.02], { r: 0.006 }),
-    lid,
-  ));
-  scene.add(
-    box(0.36, 0.03, 0.12, null, [hers - 0.05, top + 0.015, deskZ + 0.2], { r: 0.008, material: keyboardMat }),
-    box(0.33, 0.01, 0.1, '#2a2c33', [hers - 0.05, top + 0.035, deskZ + 0.2], { r: 0.004 }),
+  monitor.add(sticky);
+  monitor.position.set(monX, top, monZ);
+  // 机箱：放在桌子左端下面的地上，侧面有一条蓝色灯带
+  const towerMat = new THREE.MeshStandardMaterial({ color: '#2f5fb4', emissive: '#2f5fb4', emissiveIntensity: 0.1, roughness: 0.4 });
+  const towerX = desk.x - desk.w / 2 + 0.18;
+  const tower = new THREE.Group();
+  tower.add(
+    box(0.2, 0.44, 0.42, '#16171c', [0, 0.22, 0], { r: 0.012 }),
+    box(0.005, 0.36, 0.012, null, [0.101, 0.23, 0.15], { r: 0.002, material: towerMat, cast: false }),
+    cyl(0.012, 0.012, 0.004, '#9aa4b5', [0.06, 0.4, 0.211], { cast: false }),
   );
-  // 耳机挂在桌边
+  for (const [y, z, c] of [[0.3, -0.08, C.lightPink], [0.16, 0.02, '#9ece6a'], [0.32, 0.06, C.babyBlue]]) {
+    const st = new THREE.Mesh(new THREE.CircleGeometry(0.03, 16), mat(c));
+    st.position.set(0.101, y, z);
+    st.rotation.y = Math.PI / 2;
+    tower.add(st);
+  }
+  tower.position.set(towerX, 0, deskZ - 0.02);
+  const keyboardMat = new THREE.MeshStandardMaterial({ color: '#16171c', emissive: '#2f5fb4', emissiveIntensity: 0, roughness: 0.7 });
+  add(group('computer', '电脑', [monX, 1.25, monZ], monitor, tower));
+  scene.add(
+    box(0.36, 0.03, 0.12, null, [hers - 0.05, top + 0.015, deskZ + 0.14], { r: 0.008, material: keyboardMat }),
+    box(0.33, 0.01, 0.1, '#2a2c33', [hers - 0.05, top + 0.035, deskZ + 0.14], { r: 0.004 }),
+    box(0.06, 0.02, 0.09, '#16171c', [hers + 0.2, top + 0.01, deskZ + 0.15], { r: 0.01 }),
+  );
+  // 耳机挂在桌上的耳机架上
+  const hpX = hers - 0.42;
+  const hpZ = deskZ - 0.05;
   const headphones = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.012, 8, 24, Math.PI), mat('#1f1f24'));
-  headphones.position.set(hers - 0.36, top + 0.07, deskZ - 0.15);
-  scene.add(shadowed(headphones), ball(0.03, '#1f1f24', [hers - 0.43, top + 0.035, deskZ - 0.15], [0.6, 1, 1]), ball(0.03, '#1f1f24', [hers - 0.29, top + 0.035, deskZ - 0.15], [0.6, 1, 1]));
+  headphones.position.set(hpX, top + 0.21, hpZ);
+  headphones.rotation.y = Math.PI / 2;
+  scene.add(
+    cyl(0.045, 0.05, 0.012, '#2a2c33', [hpX, top + 0.006, hpZ]),
+    cyl(0.008, 0.008, 0.27, '#2a2c33', [hpX, top + 0.14, hpZ]),
+    shadowed(headphones),
+    ball(0.032, '#1f1f24', [hpX, top + 0.2, hpZ - 0.07], [1, 1, 0.6]),
+    ball(0.032, '#1f1f24', [hpX, top + 0.2, hpZ + 0.07], [1, 1, 0.6]),
+  );
   // Hello World 马克杯
   const mugTex = canvasTexture(256, 96, (ctx, W, Hc) => {
     ctx.fillStyle = C.navy; ctx.fillRect(0, 0, W, Hc);
     ctx.fillStyle = '#ffffff'; ctx.font = `600 26px Menlo, Consolas, monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('Hello World', W * 0.75, Hc / 2);
   });
-  scene.add(cyl(0.04, 0.038, 0.09, null, [hers + 0.25, top + 0.045, deskZ + 0.12], { material: new THREE.MeshStandardMaterial({ map: mugTex, roughness: 0.6 }) }));
+  const mug = cyl(0.04, 0.038, 0.09, null, [hers + 0.25, top + 0.045, deskZ + 0.12], { material: new THREE.MeshStandardMaterial({ map: mugTex, roughness: 0.6 }) });
+  mug.rotation.y = Math.PI * 0.75; // 让 Hello World 朝向镜头
+  scene.add(mug);
   // 小黄鸭（点它说话）
   const duck = new THREE.Group();
   duck.add(
@@ -657,6 +683,7 @@ export function buildRoom(scene) {
     bulbMat.color.set(day ? '#f1e3cc' : '#ffd59a');
     screenMat.emissiveIntensity = day ? 0.25 : 0.55;
     keyboardMat.emissiveIntensity = day ? 0 : 0.35;
+    towerMat.emissiveIntensity = day ? 0.1 : 0.6;
     moonLampMat.emissiveIntensity = day ? 0.05 : 0.9;
     moonGlow.intensity = day ? 0 : 0.5;
   }
