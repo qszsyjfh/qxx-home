@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadAsset, loadImageBitmap } from './assets.js';
-import { makeBone, SURFACE, HOUSE, houseDoor } from './room.js';
+import { makeBone, SURFACE, HOUSE, LAYOUT, houseDoor } from './room.js';
 
 const SCALE = 2.0;
 const TROT_SPEED = 0.85; // 米/秒
@@ -18,10 +18,20 @@ export const SPOTS = [
     enter: ['Lie_start', 'Lie_Sleep_start'], loop: 'Lie_Sleep_loop', exit: ['Lie_Sleep_end', 'Lie_end'],
     react: ['Lie_Sleep_end', 'Lie_loop_2', 'Lie_Sleep_start'], // 在门洞里不站起来，免得撞到门框
   },
-  { id: 'bed', name: '趴在床上', pos: [-0.6, SURFACE.duvet, -0.25], face: 0.5, enter: ['Lie_start'], loop: 'Lie_loop_1', exit: ['Lie_end'], onBed: true },
-  { id: 'bone', name: '在地毯上啃骨头', pos: [-0.55, SURFACE.rug, 0.95], face: 1.2, enter: ['EatDrink_start'], loop: 'Eat_loop', exit: ['EatDrink_end'], bone: true },
-  { id: 'rug', name: '坐在地毯上', pos: [-0.05, SURFACE.rug, 1.1], face: 0.75, enter: ['Sitting_start'], loop: 'Sitting_loop_1', exit: ['Sitting_end'] },
-  { id: 'bowl', name: '在碗边喝水', pos: [-1.3, SURFACE.floor, 1.1], face: 0, enter: ['EatDrink_start'], loop: 'Drink_loop', exit: ['EatDrink_end'] },
+  {
+    id: 'bed', name: '趴在床上', pos: [-1.3, SURFACE.duvet, -0.3], face: 0.5, enter: ['Lie_start'], loop: 'Lie_loop_1', exit: ['Lie_end'],
+    hop: { face: Math.PI / 2, edge: [-0.85, -0.3], land: [-0.3, -0.4] },
+  },
+  {
+    id: 'seat', name: '在窗边坐垫上睡觉', pos: [0.3, SURFACE.seat, -1.53], face: Math.PI / 2,
+    enter: ['Lie_start', 'Lie_Sleep_start'], loop: 'Lie_Sleep_loop', exit: ['Lie_Sleep_end', 'Lie_end'],
+    react: ['Lie_Sleep_end', 'Lie_loop_2', 'Lie_Sleep_start'],
+    hop: { face: 0, edge: [0.3, -1.5], land: [0.3, -0.95] },
+  },
+  { id: 'bone', name: '在地毯上啃骨头', pos: [-0.95, SURFACE.rug, 0.85], face: 1.2, enter: ['EatDrink_start'], loop: 'Eat_loop', exit: ['EatDrink_end'], bone: true },
+  { id: 'rug', name: '坐在地毯上', pos: [-0.2, SURFACE.rug, 1.05], face: 0.75, enter: ['Sitting_start'], loop: 'Sitting_loop_1', exit: ['Sitting_end'] },
+  { id: 'water', name: '在碗边喝水', pos: [LAYOUT.bowls.water[0], SURFACE.floor, LAYOUT.bowls.water[1] - 0.45], face: 0, enter: ['EatDrink_start'], loop: 'Drink_loop', exit: ['EatDrink_end'] },
+  { id: 'food', name: '在碗边吃饭', pos: [LAYOUT.bowls.food[0], SURFACE.floor, LAYOUT.bowls.food[1] - 0.45], face: 0, enter: ['EatDrink_start'], loop: 'Eat_loop', exit: ['EatDrink_end'] },
 ];
 const HOUSE_SIT = {
   id: 'houseSit', name: '坐在家门口', pos: [doorMat.x, SURFACE.floor, doorMat.z], face: doorMat.face,
@@ -36,8 +46,11 @@ const STAND_REACTIONS = [
 // 走路时要绕开的家具（圆形近似）
 const OBSTACLES = [
   { x: HOUSE.x, z: HOUSE.z, r: 0.7 },
-  { x: -1.95, z: 0.95, r: 0.5 },
-  { x: 1.45, z: -1.48, r: 0.7 },
+  { x: LAYOUT.cabinet.x, z: LAYOUT.cabinet.z, r: 0.5 },
+  { x: LAYOUT.tree.x, z: LAYOUT.tree.z, r: 0.38 },
+  { x: LAYOUT.desk.x - 0.45, z: -0.9, r: 0.38 },
+  { x: LAYOUT.desk.x + 0.45, z: -0.9, r: 0.38 },
+  { x: LAYOUT.seat.x, z: -1.55, r: 0.45 },
 ];
 
 async function texture(name, srgb) {
@@ -71,7 +84,7 @@ function planPath(a, b) {
     if (away.length() >= o.r || t <= 0 || t >= 1) continue;
     if (away.lengthSq() < 1e-6) away.set(-ab.y, ab.x);
     away.normalize().multiplyScalar(o.r + 0.12);
-    const detour = { x: THREE.MathUtils.clamp(o.x + away.x, -2.0, 2.0), z: THREE.MathUtils.clamp(o.z + away.y, -1.6, 1.6) };
+    const detour = { x: THREE.MathUtils.clamp(o.x + away.x, -2.5, 2.5), z: THREE.MathUtils.clamp(o.z + away.y, -1.6, 1.6) };
     pts.splice(pts.length - 1, 0, detour);
   }
   return pts;
@@ -263,10 +276,10 @@ export async function loadDog(scene) {
     busy = true;
     bone.visible = false;
     await playSeq(spot.exit);
-    if (spot.onBed) {
-      await turnTo(Math.PI / 2);
-      await trotTo(-0.18, -0.2);
-      await hopDown(0.4, -0.05);
+    if (spot.hop) {
+      await turnTo(spot.hop.face);
+      await trotTo(...spot.hop.edge);
+      await hopDown(...spot.hop.land);
     } else if (spot.id === 'house') {
       // 从门洞里走出来
       await trotTo(doorMat.x, doorMat.z);

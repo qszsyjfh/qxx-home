@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildRoom } from './room.js';
 import { loadDog } from './dog.js';
+import { DUCK_LINES } from './config.js';
 
 // 每个物件点开后的说明（功能做好前先用占位）
 const FEATURES = {
@@ -10,6 +11,7 @@ const FEATURES = {
   radio: ['收音机', '他录给你的声音会在这里播放，阶段 6 开放。'],
   shop: ['小柜子', '用星星换狗罐头和小惊喜，阶段 3 开放。'],
   house: ['小狗的家', '喂食、玩耍、梳毛都在这里，阶段 2 开放。'],
+  jar: ['星星罐', '你攒的星星都会装进这个罐子里。星星功能在阶段 3 开放。'],
 };
 
 const canvas = document.getElementById('scene');
@@ -28,8 +30,9 @@ const camera = new THREE.OrthographicCamera();
 const CENTER = new THREE.Vector3(0, 0.8, 0.1);
 const DIR = new THREE.Vector3(1, 1.45, 1).normalize();
 const ZOOM_FULL = 1;
-const ZOOM_CLOSE = 1.45;
-const view = { zoom: ZOOM_CLOSE, targetZoom: ZOOM_CLOSE, pan: new THREE.Vector2(), targetPan: new THREE.Vector2() };
+const ZOOM_CLOSE = 1.38;
+const START_PAN = new THREE.Vector2(0.35, 0);
+const view = { zoom: ZOOM_CLOSE, targetZoom: ZOOM_CLOSE, pan: START_PAN.clone(), targetPan: START_PAN.clone() };
 let baseW = 4.6;
 let baseH = 10;
 const right = new THREE.Vector3();
@@ -44,7 +47,7 @@ function resize() {
   const h = window.innerHeight;
   renderer.setSize(w, h, false);
   const aspect = w / h;
-  baseW = Math.max(6.0, 4.6 * aspect);
+  baseW = Math.max(6.8, 5.2 * aspect);
   baseH = baseW / aspect;
   camera.left = -baseW / 2;
   camera.right = baseW / 2;
@@ -59,8 +62,8 @@ resize();
 
 // 限制拖动范围：放大越多，能拖得越远，但不会拖出房间
 function clampPan(p, zoom) {
-  const maxX = Math.max(0, (3.0 - baseW / zoom / 2));
-  const maxY = Math.max(0, (2.6 - baseH / zoom / 2));
+  const maxX = Math.max(0, (3.7 - baseW / zoom / 2));
+  const maxY = Math.max(0, (2.8 - baseH / zoom / 2));
   p.x = THREE.MathUtils.clamp(p.x, -maxX, maxX);
   p.y = THREE.MathUtils.clamp(p.y, -maxY, maxY);
 }
@@ -111,14 +114,17 @@ function addLabel(obj) {
   labelsEl.appendChild(el);
   labels.set(obj, el);
 }
-room.interactives.filter((g) => g.userData.id !== 'lamp').forEach(addLabel);
+room.interactives.filter((g) => g.userData.label).forEach(addLabel);
 
 const tmp = new THREE.Vector3();
 function updateLabels() {
   for (const [obj, el] of labels) {
     tmp.copy(obj.userData.anchor).project(camera);
+    const px = ((tmp.x + 1) / 2) * window.innerWidth;
+    // 物件本身在屏幕外就不显示标签，免得标签挡住别的东西
+    el.hidden = px < -4 || px > window.innerWidth + 4;
     const half = el.offsetWidth / 2 + 6;
-    el.style.left = THREE.MathUtils.clamp(((tmp.x + 1) / 2) * window.innerWidth, half, window.innerWidth - half) + 'px';
+    el.style.left = THREE.MathUtils.clamp(px, half, window.innerWidth - half) + 'px';
     el.style.top = ((1 - tmp.y) / 2) * window.innerHeight - 6 + 'px';
   }
 }
@@ -143,11 +149,38 @@ async function activate(id) {
     room.shadeMat.emissiveIntensity = lampOn ? 0.8 : 0.15;
     return;
   }
+  if (id === 'duck') return duckSay();
+  if (id === 'calendar') return room.flipCalendar();
   if (id === 'house' && dog) {
     await dog.goHome();
   }
   const f = FEATURES[id];
   if (f) openSheet(...f);
+}
+
+// —— 小黄鸭说话：头顶冒一个小气泡 ——
+const duckObj = room.interactives.find((g) => g.userData.id === 'duck');
+const bubble = document.createElement('div');
+bubble.className = 'bubble';
+bubble.hidden = true;
+document.body.appendChild(bubble);
+let bubbleTimer = 0;
+let lastLine = -1;
+function duckSay() {
+  let i = Math.floor(Math.random() * DUCK_LINES.length);
+  if (i === lastLine) i = (i + 1) % DUCK_LINES.length;
+  lastLine = i;
+  bubble.textContent = DUCK_LINES[i];
+  bubble.hidden = false;
+  clearTimeout(bubbleTimer);
+  bubbleTimer = setTimeout(() => { bubble.hidden = true; }, 3800);
+}
+function updateBubble() {
+  if (bubble.hidden) return;
+  tmp.copy(duckObj.userData.anchor).project(camera);
+  const half = Math.min(bubble.offsetWidth / 2 + 8, window.innerWidth / 2);
+  bubble.style.left = THREE.MathUtils.clamp(((tmp.x + 1) / 2) * window.innerWidth, half, window.innerWidth - half) + 'px';
+  bubble.style.top = ((1 - tmp.y) / 2) * window.innerHeight - 8 + 'px';
 }
 
 // —— 手势：单指拖动、双指捏合、点一下、双击 ——
@@ -208,7 +241,7 @@ function endPointer(e) {
       lastTap = { t: 0, x: 0, y: 0 };
       const closer = view.targetZoom < (ZOOM_FULL + ZOOM_CLOSE) / 2;
       view.targetZoom = closer ? ZOOM_CLOSE : ZOOM_FULL;
-      if (!closer) view.targetPan.set(0, 0);
+      view.targetPan.copy(closer ? START_PAN : new THREE.Vector2());
     } else {
       const id = pick(e.clientX, e.clientY);
       // 小狗马上反应；其他东西稍等一下，确认不是双击
@@ -237,7 +270,9 @@ renderer.setAnimationLoop(() => {
   for (const s of room.stars) s.material.opacity = 0.65 + 0.35 * Math.sin(t * 0.5 + s.userData.phase);
   applyView(dt);
   dog?.update(dt);
+  room.update(dt);
   updateLabels();
+  updateBubble();
   renderer.render(scene, camera);
 });
 
