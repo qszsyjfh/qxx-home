@@ -1,0 +1,4 @@
+# 买来的模型原文件：授权不允许公开分发，绝不能提交到公开仓库
+assets-private/
+node_modules/
+src/generated/

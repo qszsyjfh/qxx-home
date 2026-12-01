@@ -1,0 +1,17 @@
+{
+  "name": "qxx-home",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "pack-assets": "node scripts/pack-assets.mjs",
+    "build": "node scripts/pack-assets.mjs && vite build && node scripts/report-size.mjs"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "vite": "6.3.5",
+    "vite-plugin-singlefile": "2.2.0"
+  }
+}

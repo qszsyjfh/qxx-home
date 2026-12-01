@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#16110f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="小窝">
+<title>qxx的小窝</title>
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="scene"></canvas>
+<header class="top">
+  <h1>qxx的小窝</h1>
+  <div class="stars" aria-label="星星">⭐ <span id="starCount">0</span></div>
+</header>
+<div id="labels"></div>
+<p class="hint" id="hint">点点房间里的东西</p>
+<div id="loading" class="loading"><div class="moon"></div><p id="loadingText">小窝正在点灯…</p></div>
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <h2 id="sheetTitle"></h2>
+    <p id="sheetText"></p>
+    <button id="sheetClose" type="button">好的</button>
+  </div>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

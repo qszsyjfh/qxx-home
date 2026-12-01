@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c1714">
+<title>小窝 · 连接测试</title>
+<style>
+  :root {
+    --bg: #1c1714;
+    --card: #2a221d;
+    --line: #3d322b;
+    --text: #eadfd3;
+    --muted: #a8988a;
+    --warm: #e0a96d;
+    --ok: #8fc79a;
+    --bad: #e88b7f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.6 -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  }
+  main { max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 22px; font-weight: 600; margin: 8px 0 4px; color: var(--warm); }
+  p.sub { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+  .card h2 { font-size: 16px; margin: 0 0 8px; font-weight: 600; }
+  label { display: block; font-size: 14px; color: var(--muted); margin-bottom: 4px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip {
+    flex: 1 1 auto;
+    min-width: 70px;
+    padding: 10px 8px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--text);
+    font-size: 15px;
+    text-align: center;
+  }
+  .chip[aria-pressed="true"] { border-color: var(--warm); color: var(--warm); background: #3a2c22; }
+  button.main {
+    width: 100%;
+    padding: 14px;
+    border-radius: 12px;
+    border: none;
+    background: var(--warm);
+    color: #2a1d12;
+    font-size: 17px;
+    font-weight: 600;
+    margin-top: 4px;
+  }
+  button.main:disabled { opacity: .5; }
+  button.sec {
+    width: 100%;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--warm);
+    background: transparent;
+    color: var(--warm);
+    font-size: 16px;
+    margin-top: 8px;
+  }
+  ul.tests { list-style: none; padding: 0; margin: 0; }
+  ul.tests li {
+    display: flex;
+    gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  ul.tests li:last-child { border-bottom: none; }
+  .icon { width: 24px; flex: none; text-align: center; }
+  .name { font-weight: 500; }
+  .detail { color: var(--muted); font-size: 13px; word-break: break-all; }
+  .detail.bad { color: var(--bad); }
+  ul.msgs { list-style: none; padding: 0; margin: 0; font-size: 14px; }
+  ul.msgs li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  ul.msgs li:last-child { border-bottom: none; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .warn { color: var(--bad); font-size: 14px; }
+  .toast { color: var(--ok); font-size: 14px; text-align: center; min-height: 1.6em; margin-top: 6px; }
+  textarea.copy { position: absolute; left: -9999px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>小窝 · 连接测试</h1>
+  <p class="sub">这个页面只用来测试网络能不能用。选好下面两项，点“开始测试”，等全部出结果后点“复制结果”发给他。</p>
+
+  <div id="configWarn" class="card warn" hidden>测试页还没填好 Supabase 配置，请先按指南填写。</div>
+
+  <div class="card">
+    <label>我是</label>
+    <div class="row" id="whoRow">
+      <button class="chip" data-v="她" aria-pressed="false">她</button>
+      <button class="chip" data-v="他" aria-pressed="false">他</button>
+    </div>
+    <label style="margin-top:12px">我现在在</label>
+    <div class="row" id="placeRow">
+      <button class="chip" data-v="中国" aria-pressed="false">中国</button>
+      <button class="chip" data-v="新西兰" aria-pressed="false">新西兰</button>
+      <button class="chip" data-v="美国" aria-pressed="false">美国</button>
+    </div>
+  </div>
+
+  <button class="main" id="runBtn" disabled>开始测试</button>
+
+  <div class="card" style="margin-top:12px">
+    <h2>测试结果</h2>
+    <ul class="tests" id="tests"></ul>
+  </div>
+
+  <div class="card">
+    <h2>最近的测试留言</h2>
+    <p class="sub" style="margin:0 0 6px">能看到对方发的，说明你们俩能互相看到留言。</p>
+    <ul class="msgs" id="msgs"><li class="meta">还没有读取</li></ul>
+    <button class="sec" id="reloadBtn">重新读取留言</button>
+  </div>
+
+  <button class="main" id="copyBtn">复制结果</button>
+  <div class="toast" id="toast"></div>
+</main>
+
+<script>
+// ===== 配置：他按指南填写 =====
+const CONFIG = {
+  SUPABASE_URL: 'https://bxvxdnzyhyfwndyrbbbf.supabase.co',
+  SUPABASE_KEY: 'sb_publishable_wqSVSlp0qPCzgdikdfFVnw_N8CxXDnL',
+  NTFY_TOPIC: 'qxx-test-2204ed3705b8c23508715ce94360e1e1',
+  TIMEOUT_MS: 15000,
+};
+// ==============================
+
+const $ = (id) => document.getElementById(id);
+const startedAt = performance.now();
+const state = { who: '', place: '' };
+const results = {};
+
+const TESTS = [
+  ['page', '网页能打开'],
+  ['storage', '本地存储'],
+  ['dbWrite', '数据库写入'],
+  ['dbRead', '数据库读取'],
+  ['ntfy', '通知他的手机'],
+];
+
+const configured = !CONFIG.SUPABASE_URL.includes('在这里填') && !CONFIG.SUPABASE_KEY.includes('在这里填');
+if (!configured) $('configWarn').hidden = false;
+
+function render() {
+  $('tests').innerHTML = '';
+  for (const [key, name] of TESTS) {
+    const r = results[key] || { status: 'wait', detail: '等待测试' };
+    const icon = { ok: '✅', bad: '❌', run: '⏳', wait: '·' }[r.status];
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="icon">${icon}</span><div><div class="name"></div><div class="detail"></div></div>`;
+    li.querySelector('.name').textContent = name;
+    const d = li.querySelector('.detail');
+    d.textContent = r.detail;
+    if (r.status === 'bad') d.classList.add('bad');
+    $('tests').appendChild(li);
+  }
+}
+
+function set(key, status, detail) { results[key] = { status, detail }; render(); }
+
+function secs(t0) { return ((performance.now() - t0) / 1000).toFixed(1) + ' 秒'; }
+
+function explain(err) {
+  if (err && err.name === 'AbortError') return `超时（${CONFIG.TIMEOUT_MS / 1000} 秒没有回应），可能被墙或网络太慢`;
+  if (err instanceof TypeError) return '连接失败（网络不通、被墙，或被浏览器拦截）';
+  return String(err && err.message || err);
+}
+
+async function timedFetch(url, opts = {}) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), CONFIG.TIMEOUT_MS);
+  try { return await fetch(url, { ...opts, signal: ctl.signal }); }
+  finally { clearTimeout(timer); }
+}
+
+function dbHeaders(extra = {}) {
+  const h = { apikey: CONFIG.SUPABASE_KEY, ...extra };
+  // 旧版 anon key 是 JWT（以 eyJ 开头），需要同时放进 Authorization
+  if (CONFIG.SUPABASE_KEY.startsWith('eyJ')) h.Authorization = 'Bearer ' + CONFIG.SUPABASE_KEY;
+  return h;
+}
+
+// —— 各项测试 ——
+function testPage() {
+  set('page', 'ok', `打开用时 ${secs(0)}（${location.host || '本地文件'}）`);
+}
+
+function testStorage() {
+  try {
+    const k = 'qxx-test';
+    const v = String(Date.now());
+    localStorage.setItem(k, v);
+    const ok = localStorage.getItem(k) === v;
+    localStorage.removeItem(k);
+    set('storage', ok ? 'ok' : 'bad', ok ? '可以保存进度' : '写进去读不出来');
+  } catch (e) {
+    set('storage', 'bad', '不能用（可能开了无痕浏览）：' + explain(e));
+  }
+}
+
+async function testDbWrite() {
+  if (!configured) return set('dbWrite', 'bad', '还没填 Supabase 配置');
+  set('dbWrite', 'run', '正在写入…');
+  const t0 = performance.now();
+  try {
+    const res = await timedFetch(CONFIG.SUPABASE_URL + '/rest/v1/test_messages', {
+      method: 'POST',
+      headers: dbHeaders({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
+      body: JSON.stringify({
+        who: state.who,
+        place: state.place,
+        content: `${state.who}在${state.place}的测试 ${new Date().toLocaleString('zh-CN')}`,
+      }),
+    });
+    if (!res.ok) throw new Error(`服务器拒绝（${res.status}）：${(await res.text()).slice(0, 120)}`);
+    set('dbWrite', 'ok', `写入成功，用时 ${secs(t0)}`);
+  } catch (e) {
+    set('dbWrite', 'bad', explain(e));
+  }
+}
+
+async function testDbRead(record = true) {
+  if (!configured) { if (record) set('dbRead', 'bad', '还没填 Supabase 配置'); return; }
+  if (record) set('dbRead', 'run', '正在读取…');
+  const t0 = performance.now();
+  try {
+    const res = await timedFetch(
+      CONFIG.SUPABASE_URL + '/rest/v1/test_messages?select=*&order=created_at.desc&limit=20',
+      { headers: dbHeaders() });
+    if (!res.ok) throw new Error(`服务器拒绝（${res.status}）：${(await res.text()).slice(0, 120)}`);
+    const rows = await res.json();
+    showMsgs(rows);
+    if (record) set('dbRead', 'ok', `读到 ${rows.length} 条，用时 ${secs(t0)}`);
+  } catch (e) {
+    if (record) set('dbRead', 'bad', explain(e));
+    else toast('读取失败：' + explain(e));
+  }
+}
+
+async function testNtfy() {
+  set('ntfy', 'run', '正在发送通知…');
+  const t0 = performance.now();
+  try {
+    const res = await timedFetch('https://ntfy.sh/' + CONFIG.NTFY_TOPIC, {
+      method: 'POST',
+      body: `[测试] ${state.who}在${state.place}打开了测试页`,
+    });
+    if (!res.ok) throw new Error(`服务器拒绝（${res.status}）`);
+    set('ntfy', 'ok', `已发出，用时 ${secs(t0)}。请他看手机有没有弹通知`);
+  } catch (e) {
+    set('ntfy', 'bad', explain(e));
+  }
+}
+
+function showMsgs(rows) {
+  const ul = $('msgs');
+  ul.innerHTML = '';
+  if (!rows.length) { ul.innerHTML = '<li class="meta">还没有留言</li>'; return; }
+  for (const r of rows) {
+    const li = document.createElement('li');
+    li.innerHTML = '<div></div><div class="meta"></div>';
+    li.firstChild.textContent = r.content;
+    li.lastChild.textContent = `${r.who} · ${r.place} · ${new Date(r.created_at).toLocaleString('zh-CN')}`;
+    ul.appendChild(li);
+  }
+}
+
+// —— 界面 ——
+function chooser(rowId, key) {
+  $(rowId).addEventListener('click', (e) => {
+    const b = e.target.closest('.chip');
+    if (!b) return;
+    for (const c of $(rowId).children) c.setAttribute('aria-pressed', c === b);
+    state[key] = b.dataset.v;
+    $('runBtn').disabled = !(state.who && state.place);
+  });
+}
+chooser('whoRow', 'who');
+chooser('placeRow', 'place');
+
+$('runBtn').addEventListener('click', async () => {
+  $('runBtn').disabled = true;
+  $('runBtn').textContent = '测试中…';
+  testPage();
+  testStorage();
+  await testDbWrite();
+  await testDbRead();
+  await testNtfy();
+  $('runBtn').disabled = false;
+  $('runBtn').textContent = '再测一次';
+});
+
+$('reloadBtn').addEventListener('click', () => testDbRead(false));
+
+function toast(t) { $('toast').textContent = t; setTimeout(() => { $('toast').textContent = ''; }, 3000); }
+
+$('copyBtn').addEventListener('click', async () => {
+  const lines = [
+    `小窝连接测试 · ${state.who || '?'} · ${state.place || '?'}`,
+    `时间：${new Date().toLocaleString('zh-CN')}`,
+    `网址：${location.href}`,
+    `设备：${navigator.userAgent}`,
+    ...TESTS.map(([k, n]) => {
+      const r = results[k];
+      return `${r ? { ok: '✅', bad: '❌', run: '⏳', wait: '·' }[r.status] : '·'} ${n}：${r ? r.detail : '未测试'}`;
+    }),
+  ];
+  const text = lines.join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.className = 'copy';
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+  toast('已复制，去微信粘贴发给他');
+});
+
+render();
+</script>
+</body>
+</html>
