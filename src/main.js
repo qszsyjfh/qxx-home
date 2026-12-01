@@ -31,7 +31,7 @@ const CENTER = new THREE.Vector3(0, 0.8, 0.1);
 const DIR = new THREE.Vector3(1, 1.45, 1).normalize();
 const ZOOM_FULL = 1;
 const ZOOM_CLOSE = 1.38;
-const ZOOM_MAX = 3.6;
+const ZOOM_MAX = 6;
 const START_PAN = new THREE.Vector2(0.35, 0);
 const view = { zoom: ZOOM_CLOSE, targetZoom: ZOOM_CLOSE, pan: START_PAN.clone(), targetPan: START_PAN.clone() };
 let baseW = 4.6;
@@ -161,20 +161,29 @@ async function activate(id) {
   if (f) openSheet(...f);
 }
 
-// —— 拉近镜头看某个地方（比如书桌），底部出现“返回房间” ——
-const backBtn = document.getElementById('backBtn');
+// —— 拉近镜头看某个地方（比如书桌）；双击恢复 ——
 function focusOn(point, zoom) {
   const offset = point.clone().sub(CENTER);
   view.targetPan.set(offset.dot(right), offset.dot(up));
   view.targetZoom = zoom;
-  backBtn.hidden = false;
 }
 function resetView() {
   view.targetZoom = ZOOM_CLOSE;
   view.targetPan.copy(START_PAN);
-  backBtn.hidden = true;
 }
-backBtn.addEventListener('click', resetView);
+
+// 屏幕上某个像素点，相对画面中心是多少“世界单位”（用来以手指为中心缩放）
+function screenOffset(px, py, zoom) {
+  const k = baseW / (zoom * window.innerWidth);
+  return new THREE.Vector2((px - window.innerWidth / 2) * k, -(py - window.innerHeight / 2) * k);
+}
+// 缩放时保持 (px, py) 这个位置下面的东西不动
+function zoomAround(px, py, fromZoom, fromPan, toZoom, toPx = px, toPy = py) {
+  const before = screenOffset(px, py, fromZoom);
+  const after = screenOffset(toPx, toPy, toZoom);
+  view.targetZoom = toZoom;
+  view.targetPan.set(fromPan.x + before.x - after.x, fromPan.y + before.y - after.y);
+}
 
 // —— 小黄鸭说话：头顶冒一个小气泡 ——
 const duckObj = room.interactives.find((g) => g.userData.id === 'duck');
@@ -225,7 +234,7 @@ canvas.addEventListener('pointerdown', (e) => {
     gesture = { type: 'maybeTap', startX: e.clientX, startY: e.clientY, t: performance.now(), pan: view.targetPan.clone() };
   } else if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
-    gesture = { type: 'pinch', dist: Math.hypot(a.x - b.x, a.y - b.y), zoom: view.targetZoom };
+    gesture = { type: 'pinch', dist: Math.hypot(a.x - b.x, a.y - b.y), zoom: view.targetZoom, pan: view.targetPan.clone(), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
   }
 });
 
@@ -236,7 +245,8 @@ canvas.addEventListener('pointermove', (e) => {
   if (gesture.type === 'pinch' && pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     const d = Math.hypot(a.x - b.x, a.y - b.y);
-    view.targetZoom = THREE.MathUtils.clamp(gesture.zoom * d / gesture.dist, ZOOM_FULL, ZOOM_MAX);
+    const z = THREE.MathUtils.clamp(gesture.zoom * d / gesture.dist, ZOOM_FULL, ZOOM_MAX);
+    zoomAround(gesture.mx, gesture.my, gesture.zoom, gesture.pan, z, (a.x + b.x) / 2, (a.y + b.y) / 2);
     return;
   }
   const dx = e.clientX - gesture.startX;
@@ -259,7 +269,7 @@ function endPointer(e) {
       lastTap = { t: 0, x: 0, y: 0 };
       const closer = view.targetZoom < (ZOOM_FULL + ZOOM_CLOSE) / 2;
       if (closer || view.targetZoom > ZOOM_CLOSE + 0.2) resetView();
-      else { view.targetZoom = ZOOM_FULL; view.targetPan.set(0, 0); backBtn.hidden = true; }
+      else { view.targetZoom = ZOOM_FULL; view.targetPan.set(0, 0); }
     } else {
       const id = pick(e.clientX, e.clientY);
       // 小狗马上反应；其他东西稍等一下，确认不是双击
@@ -277,7 +287,8 @@ canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  view.targetZoom = THREE.MathUtils.clamp(view.targetZoom * (e.deltaY < 0 ? 1.1 : 0.9), ZOOM_FULL, ZOOM_MAX);
+  const z = THREE.MathUtils.clamp(view.targetZoom * (e.deltaY < 0 ? 1.1 : 0.9), ZOOM_FULL, ZOOM_MAX);
+  zoomAround(e.clientX, e.clientY, view.targetZoom, view.targetPan.clone(), z);
 }, { passive: false });
 
 // —— 主循环 ——

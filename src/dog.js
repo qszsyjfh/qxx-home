@@ -19,14 +19,14 @@ export const SPOTS = [
     react: ['Lie_Sleep_end', 'Lie_loop_2', 'Lie_Sleep_start'], // 在门洞里不站起来，免得撞到门框
   },
   {
-    id: 'bed', name: '趴在床上', pos: [-1.3, SURFACE.duvet, -0.3], face: 0.5, enter: ['Lie_start'], loop: 'Lie_loop_1', exit: ['Lie_end'],
-    hop: { face: Math.PI / 2, edge: [-0.85, -0.3], land: [-0.3, -0.4] },
+    id: 'bed', name: '趴在床上', pos: [-1.35, SURFACE.duvet, -0.3], face: 0.5, enter: ['Lie_start'], loop: 'Lie_loop_1', exit: ['Lie_end'],
+    hop: { face: Math.PI / 2, edge: [-0.9, -0.3], land: [-0.35, -0.4] },
   },
   {
-    id: 'seat', name: '在窗边坐垫上睡觉', pos: [0.3, SURFACE.seat, -1.53], face: Math.PI / 2,
+    id: 'seat', name: '在窗边坐垫上睡觉', pos: [LAYOUT.seat.x, SURFACE.seat, -1.53], face: Math.PI / 2,
     enter: ['Lie_start', 'Lie_Sleep_start'], loop: 'Lie_Sleep_loop', exit: ['Lie_Sleep_end', 'Lie_end'],
     react: ['Lie_Sleep_end', 'Lie_loop_2', 'Lie_Sleep_start'],
-    hop: { face: 0, edge: [0.3, -1.5], land: [0.3, -0.95] },
+    hop: { face: 0, edge: [LAYOUT.seat.x, -1.5], land: [LAYOUT.seat.x, -0.95] },
   },
   { id: 'bone', name: '在地毯上啃骨头', pos: [-0.95, SURFACE.rug, 0.85], face: 1.2, enter: ['EatDrink_start'], loop: 'Eat_loop', exit: ['EatDrink_end'], bone: true },
   { id: 'rug', name: '坐在地毯上', pos: [-0.2, SURFACE.rug, 1.05], face: 0.75, enter: ['Sitting_start'], loop: 'Sitting_loop_1', exit: ['Sitting_end'] },

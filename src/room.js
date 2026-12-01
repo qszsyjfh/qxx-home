@@ -14,9 +14,9 @@ export const HOUSE = { x: 2.1, z: 0.55, rot: 0, w: 0.92, d: 0.92, h: 0.62, doorW
 
 // 关键家具的位置（小狗走路、跳上跳下要用）
 export const LAYOUT = {
-  bed: { x: -1.45, w: 1.6, l: 2.1 },
-  seat: { x: 0.3, w: 1.15, d: 0.5, h: 0.45 },
-  desk: { x: 1.8, w: 1.7 },
+  bed: { x: -1.5, w: 1.6, l: 2.1 },
+  seat: { x: 0.445, w: 1.4, d: 0.5, h: 0.45 },
+  desk: { x: 1.92, w: 1.5 },
   cabinet: { x: -2.45, z: 1.0 },
   bowls: { water: [1.45, 1.6], food: [1.1, 1.6] },
   tree: { x: -1.85, z: 1.5 },
@@ -240,9 +240,9 @@ export function houseDoor(inset = 0.18) {
 
 // —— 窗外：白天晴天 / 晚上星空 ——
 function buildWindow(cx, z) {
-  const cy = 1.7;
-  const W = 1.1;
-  const Hh = 0.95;
+  const cy = 1.8;
+  const W = 1.5;
+  const Hh = 1.3;
   const night = new THREE.Group();
   const day = new THREE.Group();
   const basic = (color, opts) => new THREE.MeshBasicMaterial({ color, ...opts });
@@ -269,8 +269,8 @@ function buildWindow(cx, z) {
   for (const [w, h, x, y] of [[W + 0.1, 0.05, 0, Hh / 2 + 0.025], [W + 0.1, 0.05, 0, -Hh / 2 - 0.025], [0.05, Hh + 0.1, -W / 2 - 0.025, 0], [0.05, Hh + 0.1, W / 2 + 0.025, 0], [0.03, Hh, 0, 0], [W, 0.03, 0, 0]]) {
     frame.add(box(w, h, 0.05, '#f6efe6', [cx + x, cy + y, z + 0.02], { r: 0.01, cast: false }));
   }
-  frame.add(box(0.24, 1.3, 0.04, C.babyBlue, [cx - W / 2 - 0.18, cy - 0.05, z + 0.06], { r: 0.02 }));
-  frame.add(box(0.24, 1.3, 0.04, C.babyBlue, [cx + W / 2 + 0.18, cy - 0.05, z + 0.06], { r: 0.02 }));
+  frame.add(box(0.24, 1.75, 0.04, C.babyBlue, [cx - W / 2 - 0.18, cy - 0.05, z + 0.06], { r: 0.02 }));
+  frame.add(box(0.24, 1.75, 0.04, C.babyBlue, [cx + W / 2 + 0.18, cy - 0.05, z + 0.06], { r: 0.02 }));
   return { night, day, frame, stars };
 }
 
@@ -325,7 +325,7 @@ export function buildRoom(scene) {
   add(group('pillow', '枕头', [bed.x, 0.95, backZ + 0.32], pillow(bed.x - 0.37, C.babyBlue), pillow(bed.x + 0.37, C.lightPink)));
 
   // 左床头柜：马克杯 + 月亮夜灯
-  const lnX = bed.x - bed.w / 2 - 0.25;
+  const lnX = bed.x - bed.w / 2 - 0.21;
   const nsZ = backZ + 0.24;
   scene.add(box(0.38, 0.5, 0.4, C.wood, [lnX, 0.25, nsZ]));
   scene.add(cyl(0.035, 0.032, 0.08, C.navy, [lnX + 0.1, 0.54, nsZ + 0.08]));
@@ -337,8 +337,8 @@ export function buildRoom(scene) {
   moonGlow.position.set(lnX - 0.06, 0.62, nsZ + 0.05);
   scene.add(moonGlow);
 
-  // 右床头柜：收音机；上方墙上一排小书架
-  const rnX = bed.x + bed.w / 2 + 0.25;
+  // 右床头柜：收音机
+  const rnX = bed.x + bed.w / 2 + 0.22;
   scene.add(box(0.4, 0.5, 0.4, C.wood, [rnX, 0.25, nsZ]));
   const grille = cyl(0.055, 0.055, 0.01, '#5a3d2b', [rnX - 0.07, 0.6, nsZ + 0.06]);
   grille.rotation.x = Math.PI / 2;
@@ -350,17 +350,6 @@ export function buildRoom(scene) {
     cyl(0.018, 0.018, 0.02, '#e9d8bf', [rnX + 0.1, 0.62, nsZ + 0.06]),
     antenna,
   ));
-  const shelfY = 1.35;
-  scene.add(box(0.62, 0.035, 0.2, C.wood, [rnX, shelfY, backZ + 0.11], { r: 0.01 }));
-  const bookColors = [C.navy, '#1f1f24', C.babyBlue, C.lightPink, '#e8dcc6', '#4d6b8f', C.navy];
-  let bx = rnX - 0.27;
-  bookColors.forEach((c, i) => {
-    const bw = 0.045 + (i % 3) * 0.008;
-    const bh = 0.17 + ((i * 37) % 5) * 0.012;
-    scene.add(box(bw, bh, 0.15, c, [bx + bw / 2, shelfY + 0.018 + bh / 2, backZ + 0.11], { r: 0.006 }));
-    bx += bw + 0.006;
-  });
-  scene.add(box(0.12, 0.1, 0.04, '#f6efe6', [rnX + 0.22, shelfY + 0.07, backZ + 0.11], { r: 0.008 }));
 
   // 床头上方的串灯
   const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffd59a' });
@@ -510,7 +499,7 @@ export function buildRoom(scene) {
     s.visible = false;
     jarStars.add(s);
   }
-  const jarX = his + 0.28;
+  const jarX = his + 0.22;
   jarStars.position.set(jarX, top, deskZ - 0.1);
   add(group('jar', '星星罐', [jarX, top + 0.3, deskZ - 0.1],
     cyl(0.06, 0.06, 0.18, null, [jarX, top + 0.09, deskZ - 0.1], { material: jarGlass, cast: false }),
@@ -584,16 +573,16 @@ export function buildRoom(scene) {
     cyl(0.02, 0.02, 0.02, '#e7c48a', [cabX + 0.24, 0.2, cabZ]),
     robot,
   ));
-  const boardZ = -0.05;
-  const notes = [['#f3e0a8', -0.3, 0.2, 0.12], ['#f2c9d4', 0.05, 0.25, -0.08], ['#bcd8ee', 0.35, 0.15, 0.05], ['#e9e2f2', -0.2, -0.2, 0.1], ['#f3e0a8', 0.15, -0.15, -0.06], ['#bcd8ee', 0.42, -0.22, 0.08]]
+  const boardZ = -0.15;
+  const notes = [['#f3e0a8', -0.5, 0.28, 0.12], ['#f2c9d4', -0.05, 0.3, -0.08], ['#bcd8ee', 0.45, 0.22, 0.05], ['#e9e2f2', -0.35, -0.25, 0.1], ['#f3e0a8', 0.12, -0.2, -0.06], ['#bcd8ee', 0.55, -0.28, 0.08], ['#f2c9d4', -0.62, -0.05, -0.1]]
     .map(([c, dz, dy, rot]) => {
-      const n = box(0.008, 0.18, 0.18, c, [-hx + 0.05, 1.6 + dy, boardZ + dz], { r: 0.003, cast: false });
+      const n = box(0.008, 0.22, 0.22, c, [-hx + 0.05, 1.65 + dy, boardZ + dz], { r: 0.003, cast: false });
       n.rotation.x = rot;
       return n;
     });
-  add(group('board', '留言板', [-hx + 0.05, 2.15, boardZ],
-    box(0.04, 0.9, 1.2, '#a98257', [-hx + 0.02, 1.6, boardZ], { r: 0.015, cast: false }),
-    box(0.03, 0.82, 1.12, '#c9a77c', [-hx + 0.03, 1.6, boardZ], { r: 0.01, cast: false }),
+  add(group('board', '留言板', [-hx + 0.05, 2.32, boardZ],
+    box(0.04, 1.15, 1.6, '#a98257', [-hx + 0.02, 1.65, boardZ], { r: 0.015, cast: false }),
+    box(0.03, 1.07, 1.52, '#c9a77c', [-hx + 0.03, 1.65, boardZ], { r: 0.01, cast: false }),
     ...notes,
   ));
 
