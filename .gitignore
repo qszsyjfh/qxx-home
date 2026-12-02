@@ -2,3 +2,4 @@
 assets-private/
 node_modules/
 src/generated/
+.netlify/

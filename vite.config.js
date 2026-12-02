@@ -38,5 +38,13 @@ export default defineConfig({
     assetsInlineLimit: 100_000_000,
     chunkSizeWarningLimit: 100_000,
   },
-  server: { port: 5173, strictPort: true },
+  server: {
+    port: 5173,
+    strictPort: true,
+    host: true,
+    // 买来的模型原文件绝不通过开发服务器对外提供
+    fs: { deny: ['assets-private/fbx/**', 'assets-private/blend/**', '.env', '.env.*'] },
+  },
+  // 手机预览：cloudflared 临时网址 → 本机 4173 端口上打包好的（加密）版本
+  preview: { port: 4173, strictPort: true, allowedHosts: ['.trycloudflare.com'] },
 });

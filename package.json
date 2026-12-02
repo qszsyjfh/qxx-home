@@ -5,12 +5,14 @@
   "scripts": {
     "dev": "vite",
     "pack-assets": "node scripts/pack-assets.mjs",
-    "build": "node scripts/pack-assets.mjs && vite build && node scripts/report-size.mjs"
+    "build": "node scripts/pack-assets.mjs && vite build && node scripts/report-size.mjs",
+    "phone": "npm run build && vite preview"
   },
   "dependencies": {
     "three": "0.170.0"
   },
   "devDependencies": {
+    "netlify-cli": "27.18.0",
     "vite": "6.3.5",
     "vite-plugin-singlefile": "2.2.0"
   }
