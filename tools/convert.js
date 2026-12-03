@@ -54,7 +54,7 @@ const KEEP = [
   'Digging_start', 'Digging_loop', 'Digging_end',
   'Crouch_Idle_start', 'Crouch_Idle_loop', 'Crouch_Idle_end',
   'Jump_Inplace_Full', 'Hit_F', 'Hit_B', 'Hit_M',
-  'Walk_F_IP', 'Trot_F_IP', 'Turn_L_IP', 'Turn_R_IP',
+  'Walk_F_IP', 'Trot_F_IP', 'Run_F_IP', 'Turn_L_IP', 'Turn_R_IP',
 ];
 const TEXTURES = [
   ['Shiba_puppy_Albedo.png', 'albedo.webp', 0.9],
@@ -86,6 +86,7 @@ async function inspect() {
   });
   let bones = 0; root.traverse((o) => { if (o.isBone) bones++; });
   log('骨骼数:', bones);
+  const names = []; root.traverse((o) => { if (o.isBone) names.push(o.name); }); log('骨骼名:', names.join(', '));
   log('动作数:', root.animations.length);
   for (const c of root.animations) log(`  ${c.name}  ${c.duration.toFixed(2)}s  tracks=${c.tracks.length}`);
   window.__root = root;

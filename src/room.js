@@ -20,9 +20,11 @@ export const LAYOUT = {
   cabinet: { x: -2.45, z: 1.0 },
   bowls: { water: [1.45, 1.6], food: [1.1, 1.6] },
   tree: { x: -1.85, z: 1.5 },
+  nightstands: [[-2.51, -1.56], [-0.48, -1.56]],
+  trash: [-2.48, 1.62],
 };
 
-// 配色：她喜欢深色（黑、蓝），他喜欢浅蓝、浅粉
+// 配色：qq 喜欢深色（黑、蓝），xmww 喜欢浅蓝、浅粉
 const C = {
   floor: '#7a573f', floorLine: '#6a4a35', wallL: '#e4d6c6', wallB: '#dccdbb', trim: '#9a7a62',
   wood: '#8b6447', woodDark: '#3b2a22',
@@ -222,7 +224,10 @@ function buildHouse() {
   doormat.scale.z = 0.6;
   g.add(doormat);
   // 门口的玩具：小球和粉色磨牙圈
-  g.add(ball(0.05, C.babyBlue, [0.36, 0.05, d / 2 + 0.25]));
+  const toy = ball(0.05, C.babyBlue, [0.36, 0.05, d / 2 + 0.25]);
+  toy.userData.home = toy.position.clone();
+  g.add(toy);
+  g.userData.toy = toy;
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.018, 10, 24), mat(C.lightPink));
   ring.rotation.x = Math.PI / 2;
   ring.position.set(-0.36, 0.02, d / 2 + 0.3);
@@ -333,10 +338,19 @@ export function buildRoom(scene) {
   const moonLampMat = new THREE.MeshStandardMaterial({ color: '#f6e7c1', emissive: '#ffd98a', emissiveIntensity: 0.9, roughness: 0.6 });
   const moonLamp = new THREE.Mesh(new THREE.SphereGeometry(0.065, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), moonLampMat);
   moonLamp.position.set(lnX - 0.06, 0.5, nsZ - 0.04);
-  scene.add(moonLamp);
   const moonGlow = new THREE.PointLight('#ffd98a', 0.5, 1.6, 2);
   moonGlow.position.set(lnX - 0.06, 0.62, nsZ + 0.05);
-  scene.add(moonGlow);
+  // 月亮夜灯：点一下开关（加一个看不见的大一点的点击区，手指好点）
+  const moonHit = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
+  moonHit.position.copy(moonLamp.position);
+  add(group('moonlamp', null, [lnX - 0.06, 0.7, nsZ], moonLamp, moonGlow, moonHit));
+  let moonOn = true;
+  let isDay = false;
+  function applyMoon() {
+    moonLampMat.emissiveIntensity = moonOn ? (isDay ? 0.25 : 0.9) : 0.02;
+    moonGlow.intensity = moonOn && !isDay ? 0.5 : 0;
+  }
+  function toggleMoonLamp() { moonOn = !moonOn; applyMoon(); }
 
   // 右床头柜：收音机
   const rnX = bed.x + bed.w / 2 + 0.22;
@@ -372,7 +386,7 @@ export function buildRoom(scene) {
   );
 
 
-  // —— 双人书桌（左边她，右边他） ——
+  // —— 双人书桌（左边 qq，右边 xmww） ——
   const { desk } = LAYOUT;
   const deskZ = backZ + 0.32;
   const deskY = 0.72;
@@ -397,7 +411,7 @@ export function buildRoom(scene) {
   };
   scene.add(chair(hers, C.navy), chair(his, C.babyBlue));
 
-  // 她：显示器 + 机箱，屏幕上滚动代码
+  // qq：显示器 + 机箱，屏幕上滚动代码
   const code = canvasTexture(512, 320, () => {});
   let codeOffset = 0;
   const drawCode = (ctx, W, Hc) => {
@@ -414,7 +428,7 @@ export function buildRoom(scene) {
   updaters.push(() => { codeOffset++; code.userData.draw(drawCode); });
   const screenMat = new THREE.MeshStandardMaterial({ map: code, emissive: '#ffffff', emissiveMap: code, emissiveIntensity: 0.55, roughness: 0.5 });
   // 显示器
-  const monX = hers - 0.05;
+  const monX = hers + 0.05;
   const monZ = deskZ - 0.17;
   const monitor = new THREE.Group();
   monitor.add(
@@ -453,13 +467,13 @@ export function buildRoom(scene) {
   const keyboardMat = new THREE.MeshStandardMaterial({ color: '#16171c', emissive: '#2f5fb4', emissiveIntensity: 0, roughness: 0.7 });
   add(group('computer', '电脑', [monX, 1.25, monZ], monitor, tower));
   scene.add(
-    box(0.36, 0.03, 0.12, null, [hers - 0.05, top + 0.015, deskZ + 0.14], { r: 0.008, material: keyboardMat }),
-    box(0.33, 0.01, 0.1, '#2a2c33', [hers - 0.05, top + 0.035, deskZ + 0.14], { r: 0.004 }),
-    box(0.06, 0.02, 0.09, '#16171c', [hers + 0.2, top + 0.01, deskZ + 0.15], { r: 0.01 }),
+    box(0.36, 0.03, 0.12, null, [monX, top + 0.015, deskZ + 0.14], { r: 0.008, material: keyboardMat }),
+    box(0.33, 0.01, 0.1, '#2a2c33', [monX, top + 0.035, deskZ + 0.14], { r: 0.004 }),
+    box(0.06, 0.02, 0.09, '#16171c', [monX + 0.27, top + 0.01, deskZ + 0.15], { r: 0.01 }),
   );
-  // 耳机挂在桌上的耳机架上
-  const hpX = hers - 0.42;
-  const hpZ = deskZ - 0.05;
+  // 耳机挂在桌上（左端）的耳机架上
+  const hpX = desk.x - desk.w / 2 + 0.1;
+  const hpZ = deskZ + 0.02;
   const headphones = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.012, 8, 24, Math.PI), mat('#1f1f24'));
   headphones.position.set(hpX, top + 0.21, hpZ);
   headphones.rotation.y = Math.PI / 2;
@@ -476,7 +490,7 @@ export function buildRoom(scene) {
     ctx.fillStyle = '#ffffff'; ctx.font = `600 26px Menlo, Consolas, monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('Hello World', W * 0.75, Hc / 2);
   });
-  const mug = cyl(0.04, 0.038, 0.09, null, [hers + 0.25, top + 0.045, deskZ + 0.12], { material: new THREE.MeshStandardMaterial({ map: mugTex, roughness: 0.6 }) });
+  const mug = cyl(0.04, 0.038, 0.09, null, [hers + 0.4, top + 0.045, deskZ + 0.14], { material: new THREE.MeshStandardMaterial({ map: mugTex, roughness: 0.6 }) });
   mug.rotation.y = Math.PI * 0.75; // 让 Hello World 朝向镜头
   scene.add(mug);
   // 小黄鸭（点它说话）
@@ -488,9 +502,9 @@ export function buildRoom(scene) {
     ball(0.006, '#1d1d22', [-0.015, 0.11, 0.06]),
     ball(0.006, '#1d1d22', [0.015, 0.11, 0.06]),
   );
-  duck.position.set(hers + 0.27, top, deskZ - 0.12);
+  duck.position.set(hers + 0.33, top, deskZ - 0.04);
   duck.rotation.y = 0.5;
-  const duckGroup = group('duck', null, [hers + 0.27, top + 0.22, deskZ - 0.12], duck);
+  const duckGroup = group('duck', null, [hers + 0.33, top + 0.22, deskZ - 0.04], duck);
   add(duckGroup);
 
   // 台灯（中间共用）
@@ -511,7 +525,7 @@ export function buildRoom(scene) {
     shade, lampLight,
   ));
 
-  // 他：星星罐、手账本 + 笔、小相框、粉色小熊、台历
+  // xmww：星星罐、手账本 + 笔、小相框、粉色小熊、台历
   const jarGlass = new THREE.MeshStandardMaterial({ color: '#dff0fb', transparent: true, opacity: 0.35, roughness: 0.1 });
   const jarStars = new THREE.Group();
   const starGeo = new THREE.OctahedronGeometry(0.014);
@@ -577,6 +591,28 @@ export function buildRoom(scene) {
   cal.children[0].rotation.x = -0.35;
   const calX = his - 0.42;
   cal.position.set(calX, top, deskZ + 0.05);
+
+  // 信封：发布新内容时出现在台历正前方，她打开之前新功能都锁着
+  const envelope = new THREE.Group();
+  const paperMat = mat('#fbf3e6');
+  envelope.add(box(0.16, 0.008, 0.105, null, [0, 0.004, 0], { r: 0.003, material: paperMat }));
+  const flapShape = new THREE.Shape();
+  flapShape.moveTo(-0.08, 0); flapShape.lineTo(0.08, 0); flapShape.lineTo(0, -0.06); flapShape.lineTo(-0.08, 0);
+  const flap = new THREE.Mesh(new THREE.ShapeGeometry(flapShape), mat('#f2e6d2'));
+  flap.rotation.x = -Math.PI / 2;
+  flap.position.set(0, 0.0095, -0.052);
+  envelope.add(flap);
+  const seal = new THREE.Mesh(new THREE.CircleGeometry(0.014, 20), mat('#e58fa7'));
+  seal.rotation.x = -Math.PI / 2;
+  seal.position.set(0, 0.0105, 0.004);
+  envelope.add(seal);
+  envelope.position.set(calX, top, deskZ + 0.2);
+  envelope.rotation.y = 0.12;
+  const envHit = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.18), new THREE.MeshBasicMaterial({ visible: false }));
+  envHit.position.copy(envelope.position);
+  const envelopeGroup = group('envelope', null, [calX, top + 0.2, deskZ + 0.2], envelope, envHit);
+  envelopeGroup.visible = false;
+  add(envelopeGroup);
   cal.rotation.y = 0.35;
   add(group('calendar', null, [calX, top + 0.25, deskZ + 0.05], cal));
   function flipCalendar() {
@@ -619,17 +655,36 @@ export function buildRoom(scene) {
     slipper('#1a1b20', bed.x - 0.55, 0.45, 0), slipper('#1a1b20', bed.x - 0.41, 0.45, 0),
   );
 
+  // —— 垃圾桶（小柴带回来的东西可以扔进去，图鉴里还会记着）——
+  // 放在左前角（小柜子前面），不挡左边过道，离镜头近、好拖
+  const trashPos = new THREE.Vector3(-ROOM.hx + 0.22, 0, 1.62);
+  const trash = new THREE.Group();
+  trash.add(
+    cyl(0.12, 0.1, 0.3, '#dfe3e8', [0, 0.15, 0], { seg: 28 }),
+    cyl(0.125, 0.125, 0.02, C.lightPink, [0, 0.305, 0], { seg: 28 }),
+  );
+  trash.position.copy(trashPos);
+  add(group('trash', null, [trashPos.x, 0.5, trashPos.z], trash));
+
   // —— 小房子窝、狗碗（贴着前边缘）——
   const house = buildHouse();
   add(group('house', '小狗的家', [HOUSE.x, HOUSE.h + 0.55, HOUSE.z], house));
+  const toyBall = house.userData.toy;
+  function toyBallHome() {
+    house.add(toyBall);
+    toyBall.position.copy(toyBall.userData.home);
+  }
   const [wx, wz] = LAYOUT.bowls.water;
   const [fx, fz] = LAYOUT.bowls.food;
   scene.add(
     cyl(0.1, 0.08, 0.06, C.babyBlue, [wx, 0.03, wz]),
     cyl(0.08, 0.08, 0.01, '#8fc3e8', [wx, 0.055, wz], { cast: false, mat: { roughness: 0.2 } }),
     cyl(0.1, 0.08, 0.06, C.lightPink, [fx, 0.03, fz]),
-    cyl(0.08, 0.08, 0.012, '#8a5a3a', [fx, 0.058, fz], { cast: false }),
   );
+  // 食碗里的狗粮：倒进去才出现，吃完就没了
+  const bowlFood = cyl(0.08, 0.08, 0.012, '#8a5a3a', [fx, 0.058, fz], { cast: false });
+  bowlFood.visible = false;
+  scene.add(bowlFood);
 
   // —— 节日：12 月自动出现小圣诞树 ——
   if (new Date().getMonth() === 11) {
@@ -684,8 +739,8 @@ export function buildRoom(scene) {
     screenMat.emissiveIntensity = day ? 0.25 : 0.55;
     keyboardMat.emissiveIntensity = day ? 0 : 0.35;
     towerMat.emissiveIntensity = day ? 0.1 : 0.6;
-    moonLampMat.emissiveIntensity = day ? 0.05 : 0.9;
-    moonGlow.intensity = day ? 0 : 0.5;
+    isDay = day;
+    applyMoon();
   }
 
   // 星星罐：按星星数量显示罐子里的星星
@@ -701,7 +756,8 @@ export function buildRoom(scene) {
   }
 
   return {
-    interactives, lampLight, shadeMat, stars: win.stars, setTheme, update, flipCalendar, setJarStars,
+    interactives, lampLight, shadeMat, stars: win.stars, setTheme, update, flipCalendar, setJarStars, toyBall, toyBallHome, houseGroup: house,
+    toggleMoonLamp, envelope: envelopeGroup, trashPos, bowlFood,
   };
 }
 

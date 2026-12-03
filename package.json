@@ -5,8 +5,8 @@
   "scripts": {
     "dev": "vite",
     "pack-assets": "node scripts/pack-assets.mjs",
-    "build": "node scripts/pack-assets.mjs && vite build && node scripts/report-size.mjs",
-    "phone": "npm run build && vite preview"
+    "build": "node scripts/pack-assets.mjs && vite build && node scripts/report-size.mjs docs",
+    "build:preview": "node scripts/pack-assets.mjs && vite build --mode preview && node scripts/report-size.mjs preview-dist"
   },
   "dependencies": {
     "three": "0.170.0"

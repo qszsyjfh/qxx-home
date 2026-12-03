@@ -29,11 +29,14 @@ function saveAssetsPlugin() {
   };
 }
 
-export default defineConfig({
+// 两种打包：
+//   正式版（npm run build）→ docs/，给 GitHub Pages，她看的就是这个
+//   预览版（npm run build:preview）→ preview-dist/，给 Netlify 私密网址，多一个测试面板
+export default defineConfig(({ mode }) => ({
   base: './',
   plugins: [viteSingleFile(), saveAssetsPlugin()],
   build: {
-    outDir: 'docs',
+    outDir: mode === 'preview' ? 'preview-dist' : 'docs',
     emptyOutDir: true,
     assetsInlineLimit: 100_000_000,
     chunkSizeWarningLimit: 100_000,
@@ -41,10 +44,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    host: true,
-    // 买来的模型原文件绝不通过开发服务器对外提供
-    fs: { deny: ['assets-private/fbx/**', 'assets-private/blend/**', '.env', '.env.*'] },
+    // 只在本机能打开（手机预览走 Netlify 私密网址），这样买来的模型原文件不会被别的设备访问
+    host: 'localhost',
   },
-  // 手机预览：cloudflared 临时网址 → 本机 4173 端口上打包好的（加密）版本
-  preview: { port: 4173, strictPort: true, allowedHosts: ['.trycloudflare.com'] },
-});
+  preview: { port: 4173, strictPort: true },
+}));
