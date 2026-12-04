@@ -52,12 +52,12 @@ export const CODE_LINES = [
   '',
   'const home = you + me;',
   'love.forEach(day => smile());',
-  '// TODO: 早点睡 想xmww',
+  '// TODO: 想xmww 收拾行李 夸夸xmww',
 ];
 
 // —— 小柴的脾气（柴犬式台词）——
 export const SHIBA_LINES = {
-  head: ['嘿嘿', '只许再摸一下', '汪！', '（眯眼）'],
+  head: ['嘿嘿ovo', '只许再摸一下', '汪！', '（眯眼）'],
   body: ['干嘛戳我肚子呀', '好痒…！', '要一起玩嘛'],
   tail: ['不许碰尾巴..！', '不可以摸尾巴的TT', '你干嘛呀'],
   sleepy: ['zzZ……', '（翻了个身）', '不闹呀'],
