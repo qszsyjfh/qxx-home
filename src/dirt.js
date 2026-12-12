@@ -1,9 +1,12 @@
 // 脏的样子：身上的泥点（越脏越多、越深）+ 走过地板留下的泥爪印
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ROOM } from './room.js';
 
 const PRINTS_KEY = 'qxx-prints-v1';
-const PRINT_LIFE = 24 * 3600 * 1000; // 一天后慢慢淡掉
-const MAX_PRINTS = 90;
+const PRINT_LIFE = 48 * 3600 * 1000; // 不用拖把擦的话，两天后消失（最后半天慢慢变淡）
+const FADE = 12 * 3600 * 1000;
+const MAX_PRINTS = 160;
 
 export const mudUniforms = {
   uMud: { value: 0 },      // 0 干净 → 1 很脏
@@ -57,33 +60,30 @@ export function addMud(material) {
 
 // —— 泥爪印 ——
 export function createPrints(scene) {
-  const geo = new THREE.CircleGeometry(0.035, 12);
-  geo.rotateX(-Math.PI / 2);
-  const toes = new THREE.CircleGeometry(0.013, 8);
-  toes.rotateX(-Math.PI / 2);
+  // 掌垫 + 四个脚趾合成一个形状，脚印多了也不卡
+  const geo = mergeGeometries([
+    new THREE.CircleGeometry(0.035, 12).rotateX(-Math.PI / 2),
+    ...[[-0.03, 0.04], [-0.01, 0.055], [0.01, 0.055], [0.03, 0.04]].map(([x, z]) => new THREE.CircleGeometry(0.013, 8).rotateX(-Math.PI / 2).translate(x, 0, z)),
+  ]);
   const prints = [];
   let lastPos = null;
   let side = 1;
 
+  function drop(i) {
+    const [old] = prints.splice(i, 1);
+    scene.remove(old);
+    old.userData.mat.dispose();
+  }
   function makePrint(x, z, rot, born) {
-    const g = new THREE.Group();
+    if (Math.abs(x) > ROOM.hx - 0.05 || Math.abs(z) > ROOM.hz - 0.05) return; // 从外面走回来时，房间外不留脚印
     const m = new THREE.MeshBasicMaterial({ color: '#4a3524', transparent: true, opacity: 0.55, depthWrite: false });
-    const pad = new THREE.Mesh(geo, m);
-    g.add(pad);
-    for (const [tx, tz] of [[-0.03, 0.04], [-0.01, 0.055], [0.01, 0.055], [0.03, 0.04]]) {
-      const t = new THREE.Mesh(toes, m);
-      t.position.set(tx, 0, tz);
-      g.add(t);
-    }
+    const g = new THREE.Mesh(geo, m);
     g.position.set(x, 0.004, z);
     g.rotation.y = rot;
     g.userData = { born, mat: m };
     scene.add(g);
     prints.push(g);
-    while (prints.length > MAX_PRINTS) {
-      const old = prints.shift();
-      scene.remove(old);
-    }
+    while (prints.length > MAX_PRINTS) drop(0);
   }
 
   function save() {
@@ -97,7 +97,6 @@ export function createPrints(scene) {
     for (const [x, z, r, born] of saved) if (now - born < PRINT_LIFE) makePrint(x, z, r, born);
   } catch {}
 
-  let saveTimer = 0;
   return {
     // 小狗在地板上走、而且脚是脏的时候，每走一小步留一个爪印
     step(pos, heading, muddy, onFloor) {
@@ -108,17 +107,31 @@ export function createPrints(scene) {
       side = -side;
       const off = new THREE.Vector3(Math.cos(heading), 0, -Math.sin(heading)).multiplyScalar(0.06 * side);
       makePrint(pos.x + off.x, pos.z + off.z, heading, Date.now());
-      clearTimeout(saveTimer);
-      saveTimer = setTimeout(save, 1500);
+      save(); // 每踩一个就存，走到一半刷新也不会丢
     },
     // 随时间变淡
     update() {
       const now = Date.now();
-      for (const p of prints) p.userData.mat.opacity = 0.55 * Math.max(0, 1 - (now - p.userData.born) / PRINT_LIFE);
+      let gone = false;
+      for (let i = prints.length - 1; i >= 0; i--) {
+        const left = PRINT_LIFE - (now - prints[i].userData.born);
+        if (left <= 0) { drop(i); gone = true; continue; }
+        prints[i].userData.mat.opacity = 0.55 * Math.min(1, left / FADE);
+      }
+      if (gone) save();
+    },
+    get count() { return prints.length; },
+    // 拖把擦掉一小片；返回擦掉了几个
+    wipe(x, z, r) {
+      let n = 0;
+      for (let i = prints.length - 1; i >= 0; i--) {
+        if (Math.hypot(prints[i].position.x - x, prints[i].position.z - z) < r) { drop(i); n++; }
+      }
+      if (n) save();
+      return n;
     },
     clear() {
-      prints.forEach((p) => scene.remove(p));
-      prints.length = 0;
+      while (prints.length) drop(0);
       save();
     },
   };

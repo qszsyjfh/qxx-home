@@ -570,19 +570,113 @@ export async function loadDog(scene, room, hooks = {}) {
   }
 
   // 把吃的倒进食碗：小柴跑过去吃，吃完回家门口
-  async function feed(kind) {
+  // 挑食：最爱的吃得特别香；勉强的吃两口；不爱吃的闻一下就走（返回 'refused'，剩在碗里）
+  // mix：碗里还有之前剩下的，和这次倒的混在一起。混最爱的一定吃光；混普通的大多会吃；混狗粮会被它挑出来（返回 'picked'）
+  const TASTE = { love: 1.6, ok: 1, meh: 0.5 };
+  const MIX_OK = { love: 1, ok: 0.7, meh: 0.3 };
+  async function feed(id, mix = null) {
+    const it = ITEMS[id] || ITEMS.kibble;
+    let result = 'ate';
     await act(async () => {
       room.bowlFood.visible = true;
       const wasAloof = aloof();
       await travelTo({ ...byId('food'), enter: ['EatDrink_start'], loop: 'Eat_loop' });
-      say('eat');
-      await sleep(3800);
-      room.bowlFood.visible = false;
-      effect(kind === 'can' ? { fullness: 45, mood: 10, affection: 3 } : { fullness: 25, mood: 3, affection: 1 }, 'feed');
+      if (it.taste === 'no') {
+        await sleep(900);
+        say('noFood');
+        await playOnce('EatDrink_end');
+        result = 'refused';
+        spot = { ...spot, exit: [] };
+        await travelTo(HOUSE_SIT);
+        return;
+      }
+      const left = ITEMS[mix];
+      const picked = !!left && (id === 'kibble' || Math.random() >= (MIX_OK[it.taste] ?? 0.5));
+      say(picked ? 'pickOut' : it.taste === 'love' ? 'loveFood' : it.taste === 'meh' ? 'mehFood' : 'eat');
+      await sleep(it.taste === 'meh' ? 2000 : 3800);
+      if (picked) { result = 'picked'; hooks.showBowl?.(mix); } else room.bowlFood.visible = false;
+      const k = TASTE[it.taste] ?? 1;
+      effect({ fullness: Math.round((it.fullness ?? 25) * (it.taste === 'meh' ? 0.5 : 1)) + (left && !picked ? left.fullness : 0), mood: Math.round((it.mood ?? 3) * k), affection: it.taste === 'love' ? 3 : it.taste === 'meh' ? 1 : 2 }, 'feed');
       pet.set({ charmedUntil: Date.now() + CHARMED_MINUTES * 60000 });
       if (wasAloof) say('charmed');
       await travelTo(HOUSE_SIT);
+      if (it.taste === 'love') { await playSeq(spot.exit); await playOnce('Jump_Inplace_Full'); await settle(); }
     });
+    return result;
+  }
+
+  // 磨牙零食：叼到地毯上趴着抱着啃
+  async function chew(id, mesh) {
+    const it = ITEMS[id] || {};
+    await act(async () => {
+      const target = { ...byId('bone'), id: 'chew', bone: false, ...POSE.lie };
+      await travelTo(target);
+      const ahead = new THREE.Vector3(Math.sin(target.face), 0, Math.cos(target.face)).multiplyScalar(0.3);
+      mesh.position.set(target.pos[0] + ahead.x, target.pos[1] + 0.005, target.pos[2] + ahead.z);
+      mesh.rotation.y = target.face + Math.PI / 2 + 0.3;
+      scene.add(mesh);
+      say('chew');
+      for (let i = 0; i < 3; i++) {
+        await sleep(1600);
+        mesh.rotation.y += (Math.random() - 0.5) * 0.4;
+      }
+      await sleep(1500);
+      scene.remove(mesh);
+      effect({ fullness: it.fullness ?? 5, mood: Math.round((it.mood ?? 8) * (TASTE[it.taste] ?? 1)), affection: 2 }, 'feed');
+      pet.set({ charmedUntil: Date.now() + CHARMED_MINUTES * 60000 });
+      if (it.taste === 'love') say('loveFood');
+    });
+  }
+
+  // 自己叼着玩具在屋里走来走去；毛绒小熊会抱着趴一会儿
+  // toys：{ pick() → { id, mesh } | null, done(id) }（由小窝那边提供，保证玩具没被拿出去扔）
+  async function playWithToy() {
+    const t = hooks.toys?.pick();
+    if (!t) return false;
+    await act(async () => {
+      await playSeq(spot.exit);
+      if (spot.hop) {
+        await turnTo(spot.hop.face);
+        await trotTo(...spot.hop.edge);
+        await hopTo(...spot.hop.land, 0);
+      } else if (spot.inHouse) {
+        await trotTo(doorMat.x, doorMat.z);
+      }
+      pet.setSleeping(false);
+      // 从家门口叼起来
+      for (const p of planPath(holder.position, { x: doorMat.x, z: doorMat.z })) await trotTo(p.x, p.z);
+      const fwd0 = new THREE.Vector3(Math.sin(holder.rotation.y), 0, Math.cos(holder.rotation.y));
+      t.mesh.position.set(holder.position.x + fwd0.x * REACH, 0, holder.position.z + fwd0.z * REACH);
+      scene.add(t.mesh);
+      await playOnce('EatDrink_start');
+      carryingBall = t.mesh;
+      carryFrom.copy(t.mesh.position);
+      carryT = 0;
+      if (t.id === 'chick') hooks.squeak?.();
+      await playOnce('EatDrink_end');
+      say('toyCarry');
+      for (let i = 0; i < 3 + Math.floor(Math.random() * 3); i++) {
+        const [x, z] = freeFloorPoint(-2.2 + Math.random() * 4.4, -1.0 + Math.random() * 2.5);
+        for (const p of planPath(holder.position, { x, z })) await trotTo(p.x, p.z, { speed: 0.6, clip: 'Walk_F_IP' });
+        if (t.id === 'chick' && Math.random() < 0.5) hooks.squeak?.();
+      }
+      if (t.id === 'bear') {
+        say('hugToy');
+        await playSeq(POSE.lie.enter);
+        play(POSE.lie.loop);
+        await sleep(5000);
+        await playSeq(POSE.lie.exit);
+      }
+      effect({ mood: 6, energy: -4 }, null);
+      for (const p of planPath(holder.position, { x: doorMat.x, z: doorMat.z })) await trotTo(p.x, p.z);
+      await turnTo(HOUSE_SIT.face);
+      carryingBall = null;
+      scene.remove(t.mesh);
+      hooks.toys.done(t.id);
+      place(HOUSE_SIT);
+      await settle();
+    });
+    return true;
   }
 
   // 小球停下以后：喜欢就跑去叼回来（偶尔不还）；不感兴趣或在闹脾气就不理
@@ -668,10 +762,11 @@ export async function loadDog(scene, room, hooks = {}) {
       carryingBall = ball;
       carryFrom.copy(ball.position);
       carryT = 0;
+      if (toy === 'chick') hooks.squeak?.();
       await playOnce('EatDrink_end');
       effect({ mood: Math.round(15 * like), energy: -8, affection: 2 }, 'play');
-      if (Math.random() < 0.2) {
-        say('keepBall');
+      if (Math.random() < (toy === 'bear' ? 0.4 : 0.2)) {
+        say(toy === 'bear' ? 'hugToy' : 'keepBall');
         await playSeq(POSE.lie.enter);
         play(POSE.lie.loop);
         await sleep(2600);
@@ -932,6 +1027,7 @@ export async function loadDog(scene, room, hooks = {}) {
     if ((s.pawMud || s.clean < CLEAN.needBath) && Math.random() < 0.6) return muddyWander();
     if (s.clean < 30 && Math.random() < 0.5) return say('itchy');
     if (s.mood < 30 && Math.random() < 0.5) return say('bored');
+    if (s.mood > 30 && s.energy > 40 && Math.random() < 0.15 && (await playWithToy())) return;
     if (Math.random() < 0.35) {
       const choices = SPOTS.filter((x) => x.id !== spot.id && (s.energy > 50 || x.sleeping || x.id === 'rug'));
       return act(async () => { await travelTo(pick(choices)); });
@@ -965,9 +1061,11 @@ export async function loadDog(scene, room, hooks = {}) {
     get nightLocked() { return nightLocked; },
     get itemSprites() { return attachments.map((a) => a.sprite); },
     aloof,
-    pokeSimple, poke, goHome, feed, chaseBall, startGroom, groomStroke, endGroom, goSleep, autonomy,
+    pokeSimple, poke, goHome, feed, chew, playWithToy, chaseBall, startGroom, groomStroke, endGroom, goSleep, autonomy,
     goNightSleep, startNightAsleep, wakeUp, zoomies, leave, startAway, comeBack, greet,
     attachItem, detachItem, muddyWander, clearPrints: () => prints.clear(),
+    wipePrints: (x, z, r) => prints.wipe(x, z, r),
+    get printCount() { return prints.count; },
     startDrag, dragTo, drop,
     houseView() { return new THREE.Vector3(HOUSE.x - 0.15, 0.35, HOUSE.z + 0.75); },
     update(dt) {

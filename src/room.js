@@ -566,6 +566,44 @@ export function buildRoom(scene) {
     ball(0.012, C.lightPink, [-0.025, 0.14, 0]), ball(0.012, C.lightPink, [0.025, 0.14, 0]), ball(0.005, '#1d1d22', [0, 0.11, 0.036]));
   bear.position.set(his + 0.05, top, deskZ - 0.18);
   scene.add(notebook, notebookCover, shadowed(pen), photo, bear);
+  // 小柴的日记本：在小柜子买了以后才出现，叠在蓝色笔记本上
+  const diaryBook = new THREE.Group();
+  diaryBook.add(
+    box(0.15, 0.022, 0.2, '#fdfaf4', [0, 0.013, 0], { r: 0.004 }),
+    box(0.16, 0.006, 0.21, C.lightPink, [0, 0.003, 0], { r: 0.003 }),
+    box(0.16, 0.006, 0.21, C.lightPink, [0, 0.026, 0], { r: 0.003 }),
+    box(0.02, 0.03, 0.212, '#e58fa7', [-0.072, 0.015, 0], { r: 0.004 }),
+  );
+  const heartTex = canvasTexture(64, 64, (ctx, W, Hc) => {
+    ctx.fillStyle = C.lightPink; ctx.fillRect(0, 0, W, Hc); ctx.fillStyle = '#ffffff'; ctx.font = `44px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('♥', W / 2, Hc / 2 + 2);
+  });
+  const heart = texturedPlane(0.06, 0.06, heartTex, [0.01, 0.0295, 0]);
+  heart.rotation.x = -Math.PI / 2;
+  diaryBook.add(heart);
+  diaryBook.position.set(his - 0.08, top + 0.015, deskZ + 0.11);
+  diaryBook.rotation.y = -0.2;
+  const diaryGroup = group('diary', '日记本', [his - 0.08, top + 0.25, deskZ + 0.11], diaryBook);
+  diaryGroup.visible = false;
+  add(diaryGroup);
+
+  // 收藏夹：放在书桌右前角的小盒子，小柴带回来的东西都在里面
+  const keepBox = new THREE.Group();
+  keepBox.add(
+    box(0.19, 0.085, 0.14, C.babyBlue, [0, 0.043, 0], { r: 0.008 }),
+    box(0.2, 0.03, 0.15, '#f7f1e8', [0, 0.1, 0], { r: 0.008 }),
+    ball(0.016, '#e7c48a', [0, 0.072, 0.074], [1, 1, 0.5]),
+  );
+  const keepTex = canvasTexture(64, 64, (ctx, W, Hc) => {
+    ctx.fillStyle = '#f7f1e8'; ctx.fillRect(0, 0, W, Hc); ctx.fillStyle = '#e58fa7'; ctx.font = `48px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('♥', W / 2, Hc / 2 + 2);
+  });
+  const keepHeart = texturedPlane(0.07, 0.07, keepTex, [0, 0.1165, 0]);
+  keepHeart.rotation.x = -Math.PI / 2;
+  keepBox.add(keepHeart);
+  keepBox.position.set(his + 0.18, top, deskZ + 0.16);
+  keepBox.rotation.y = -0.12;
+  const keepGroup = group('collection', '收藏夹', [his + 0.18, top + 0.25, deskZ + 0.16], keepBox);
+  keepGroup.visible = false;
+  add(keepGroup);
 
   // 台历：永远“1 天”；点一下翻到对戒进度
   let calendarSide = 0;
@@ -635,6 +673,22 @@ export function buildRoom(scene) {
     cyl(0.02, 0.02, 0.02, '#e7c48a', [cabX + 0.24, 0.2, cabZ]),
     robot,
   ));
+  // 拖把：在小柜子买了以后靠在柜子旁边，点一下开始拖地
+  const mop = new THREE.Group();
+  mop.add(
+    cyl(0.014, 0.014, 1.15, '#d9b48c', [0, 0.65, 0], { seg: 12 }),
+    box(0.24, 0.04, 0.07, '#7fb6de', [0, 0.09, 0], { r: 0.015 }),
+    ...[-0.09, -0.045, 0, 0.045, 0.09].map((x) => cyl(0.017, 0.024, 0.09, '#dcecf5', [x, 0.045, 0], { seg: 10 })),
+  );
+  const mopHit = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.2, 0.22), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  mopHit.position.y = 0.6;
+  mop.add(mopHit);
+  mop.position.set(-2.3, 0, 0.5);
+  mop.rotation.z = 0.28;
+  const mopGroup = group('mop', '拖把', [-2.5, 1.3, 0.5], mop);
+  mopGroup.visible = false;
+  add(mopGroup);
+
   const boardZ = -0.15;
   const notes = [['#f3e0a8', -0.5, 0.28, 0.12], ['#f2c9d4', -0.05, 0.3, -0.08], ['#bcd8ee', 0.45, 0.22, 0.05], ['#e9e2f2', -0.35, -0.25, 0.1], ['#f3e0a8', 0.12, -0.2, -0.06], ['#bcd8ee', 0.55, -0.28, 0.08], ['#f2c9d4', -0.62, -0.05, -0.1]]
     .map(([c, dz, dy, rot]) => {
@@ -642,10 +696,18 @@ export function buildRoom(scene) {
       n.rotation.x = rot;
       return n;
     });
+  // 有 xmww 的新留言时，板子中间多一张带爱心的便签
+  const newTex = canvasTexture(128, 128, (ctx, W, Hc) => {
+    ctx.fillStyle = '#fff6f0'; ctx.fillRect(0, 0, W, Hc);
+    ctx.fillStyle = '#e0698a'; ctx.font = `84px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('♥', W / 2, Hc / 2 + 4);
+  });
+  const boardNew = texturedPlane(0.3, 0.3, newTex, [-hx + 0.07, 1.7, boardZ + 0.22]);
+  boardNew.rotation.set(0, Math.PI / 2, 0);
+  boardNew.visible = false;
   add(group('board', '留言板', [-hx + 0.05, 2.32, boardZ],
     box(0.04, 1.15, 1.6, '#a98257', [-hx + 0.02, 1.65, boardZ], { r: 0.015, cast: false }),
     box(0.03, 1.07, 1.52, '#c9a77c', [-hx + 0.03, 1.65, boardZ], { r: 0.01, cast: false }),
-    ...notes,
+    ...notes, boardNew,
   ));
 
   // —— 拖鞋：粉色随意，黑色整齐 ——
@@ -679,12 +741,14 @@ export function buildRoom(scene) {
   scene.add(
     cyl(0.1, 0.08, 0.06, C.babyBlue, [wx, 0.03, wz]),
     cyl(0.08, 0.08, 0.01, '#8fc3e8', [wx, 0.055, wz], { cast: false, mat: { roughness: 0.2 } }),
-    cyl(0.1, 0.08, 0.06, C.lightPink, [fx, 0.03, fz]),
   );
   // 食碗里的狗粮：倒进去才出现，吃完就没了
-  const bowlFood = cyl(0.08, 0.08, 0.012, '#8a5a3a', [fx, 0.058, fz], { cast: false });
+  const bowlFood = new THREE.Group();
+  bowlFood.position.set(fx, 0.054, fz);
   bowlFood.visible = false;
-  scene.add(bowlFood);
+  // 点食碗：碗里有小柴不吃的东西时可以处理掉
+  const bowlHit = cyl(0.2, 0.2, 0.3, null, [fx, 0.15, fz], { cast: false, material: new THREE.MeshBasicMaterial({ visible: false }) });
+  add(group('bowl', null, [fx, 0.35, fz], cyl(0.1, 0.08, 0.06, C.lightPink, [fx, 0.03, fz]), bowlFood, bowlHit));
 
   // —— 节日：12 月自动出现小圣诞树 ——
   if (new Date().getMonth() === 11) {
@@ -757,7 +821,7 @@ export function buildRoom(scene) {
 
   return {
     interactives, lampLight, shadeMat, stars: win.stars, setTheme, update, flipCalendar, setJarStars, toyBall, toyBallHome, houseGroup: house,
-    toggleMoonLamp, envelope: envelopeGroup, trashPos, bowlFood,
+    toggleMoonLamp, envelope: envelopeGroup, trashPos, bowlFood, diaryBook: diaryGroup, keepBox: keepGroup, mop: mopGroup, boardNew,
   };
 }
 

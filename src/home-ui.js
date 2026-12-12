@@ -8,22 +8,15 @@ import * as THREE from 'three';
 import { HOUSE, ROOM, LAYOUT } from './room.js';
 import { BLOCKS, freeFloorPoint, isFree } from './dog.js';
 import { ITEMS, DOG_NAME } from './config.js';
+import { iconOf, makeToy, makeChew, fillBowl, bagColors, squeak } from './goods.js';
 import * as pet from './pet.js';
 
-const ICONS = {
-  kibble: '<svg viewBox="0 0 40 40"><rect x="9" y="8" width="22" height="26" rx="4" fill="#e9c79f"/><rect x="9" y="8" width="22" height="7" rx="3" fill="#d9945f"/><circle cx="20" cy="24" r="4" fill="#fff"/></svg>',
-  can: '<svg viewBox="0 0 40 40"><rect x="8" y="14" width="24" height="16" rx="5" fill="#b9c2cc"/><ellipse cx="20" cy="14" rx="12" ry="4" fill="#d6dde4"/><rect x="12" y="19" width="16" height="6" rx="2" fill="#e58fa7"/></svg>',
-  ball: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="11" fill="#a7cdea"/><path d="M10 18 Q20 24 30 18" stroke="#fff" stroke-width="2" fill="none"/></svg>',
-  wipe: '<svg viewBox="0 0 40 40"><rect x="7" y="11" width="26" height="20" rx="4" fill="#cfe6f2"/><rect x="7" y="11" width="26" height="6" rx="3" fill="#7fb6de"/><path d="M14 24 q6 -5 12 0" stroke="#fff" stroke-width="2.2" fill="none"/></svg>',
-  bath: '<svg viewBox="0 0 40 40"><rect x="5" y="11" width="30" height="18" rx="3" fill="#fff3d6"/><path d="M5 20 h30" stroke="#e7b07a" stroke-dasharray="2 2"/><circle cx="14" cy="17" r="3" fill="#a7cdea"/><circle cx="19" cy="15" r="2" fill="#a7cdea"/><text x="26" y="27" font-size="7" text-anchor="middle" fill="#c98a5e">券</text></svg>',
-  comb: '<svg viewBox="0 0 40 40"><rect x="6" y="12" width="28" height="9" rx="4" fill="#f2c9d4"/><g stroke="#c98a9e" stroke-width="2"><line x1="10" y1="21" x2="10" y2="29"/><line x1="15" y1="21" x2="15" y2="29"/><line x1="20" y1="21" x2="20" y2="29"/><line x1="25" y1="21" x2="25" y2="29"/><line x1="30" y1="21" x2="30" y2="29"/></g></svg>',
-};
 const FONT = '-apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
 const BAR_COLORS = { fullness: '#d9945f', mood: '#e58fa7', clean: '#7fb6de', energy: '#9a8cc9' };
 const BAR_NAMES = { fullness: '饱食', mood: '心情', clean: '清洁', energy: '精力' };
 
 export function createHome(ctx) {
-  const { scene, camera, room, toast, focusOn, resetView, screenToFloor, hitDog, heartAt, getDog, isUnlocked, sendBath } = ctx;
+  const { scene, camera, room, toast, focusOn, resetView, screenToFloor, hitDog, heartAt, getDog, isUnlocked, sendBath, onMop, showWholeRoom } = ctx;
   const tray = document.getElementById('tray');
   const trayList = document.getElementById('trayList');
   const trayNote = document.getElementById('trayNote');
@@ -116,21 +109,27 @@ export function createHome(ctx) {
       : dog?.nightLocked ? `${DOG_NAME}睡着了，明天早上再来找它玩吧`
       : selected === 'comb' ? '用手指在小柴身上来回摸摸，梳完再点一下梳子'
       : selected === 'wipe' ? '用湿巾在小柴身上来回擦擦，把脚上的泥擦掉'
-      : ball.out ? '按住小球往外一甩 · 再点一下小球就收起来'
+      : ball.out ? `按住${ITEMS[ball.kind].name}往外一甩 · 再点一下就收起来`
       : '点一下物品来用 · 点空白处回到房间';
     trayNote.textContent = note;
     tray.classList.toggle('locked', locked);
-    const ids = Object.keys(ITEMS).filter((id) => (inv[id] ?? 0) > 0 || ['can', 'wipe', 'bath'].includes(id) || ITEMS[id].unlimited);
-    const sig = JSON.stringify([ids, ids.map((id) => inv[id]), selected, locked, note, ball.out]);
+    // 只放给小柴用的（收藏夹在书桌上，拖把在小柜子旁边）
+    // 顺序：吃的 → 磨牙 → 玩具 → 梳子 / 湿巾 / 洗澡券；罐头、湿巾、洗澡券用完了也留着（提醒去小柜子买）
+    const ORDER = { food: 0, chew: 1, toy: 2, tool: 3, wipe: 4, bath: 5 };
+    const ids = Object.keys(ITEMS)
+      .filter((id) => ITEMS[id].kind !== 'book' && id !== 'mop' && ((inv[id] ?? 0) > 0 || ['can', 'wipe', 'bath'].includes(id) || ITEMS[id].unlimited))
+      .sort((x, y) => ORDER[ITEMS[x].kind] - ORDER[ITEMS[y].kind]);
+    const sig = JSON.stringify([ids, ids.map((id) => inv[id]), selected, locked, note, ball.out, ball.kind]);
     if (sig === traySig && !force) return;
     traySig = sig;
     trayList.innerHTML = '';
     for (const id of ids) {
-      const n = ITEMS[id].unlimited ? null : inv[id] ?? 0;
       const tile = document.createElement('button');
       tile.type = 'button';
-      tile.className = 'tile' + (n === 0 ? ' empty' : '') + (selected === id || (id === 'ball' && ball.out) ? ' on' : '');
-      tile.innerHTML = `${ICONS[id] || ''}<span>${ITEMS[id].name}${['food', 'wipe', 'bath'].includes(ITEMS[id].kind) && n !== null ? ' ×' + n : ''}</span>`;
+      const n = ITEMS[id].unlimited ? null : inv[id] ?? 0;
+      const counted = ['food', 'chew', 'wipe', 'bath'].includes(ITEMS[id].kind) && n !== null;
+      tile.className = 'tile' + (n === 0 ? ' empty' : '') + (selected === id || (ball.out && ball.kind === id) ? ' on' : '');
+      tile.innerHTML = `${iconOf(id)}<span>${ITEMS[id].name}${counted ? ' ×' + n : ''}</span>`;
       tile.onclick = () => useItem(id, n);
       trayList.appendChild(tile);
     }
@@ -138,53 +137,99 @@ export function createHome(ctx) {
 
   function useItem(id, n) {
     const dog = getDog();
-    if (dog.nightLocked || dog.away) return toast(trayNote.textContent);
     const item = ITEMS[id];
+    if (dog.nightLocked || dog.away) return toast(trayNote.textContent);
+    const use1 = (d = -1) => {
+      if (item.unlimited) return;
+      const inv = { ...pet.get().inventory };
+      inv[id] = Math.max(0, (inv[id] ?? 0) + d);
+      pet.set({ inventory: inv });
+    };
     if (item.kind === 'food') {
-      if (n === 0) return toast('罐头要在小柜子里用星星买，商店很快就开张！');
+      if (n === 0) return toast(`${item.name}吃完啦，去小柜子看看吧`);
       if (dog.busy) return toast(`${DOG_NAME}正忙着呢，等一下下`);
-      if (!item.unlimited) {
-        const inv = { ...pet.get().inventory };
-        inv[id] = Math.max(0, (inv[id] ?? 0) - 1);
-        pet.set({ inventory: inv });
-      }
+      const left = pet.get().bowl;
+      if (left && item.taste === 'no') return toast(`碗里还剩着${ITEMS[left].name}，先点一下碗处理掉`);
+      use1();
       setSelected(null);
-      pour(id).then(() => dog.feed(id === 'can' ? 'can' : 'kibble'));
+      // 不爱吃的：闻一下就走，剩在碗里（先记下来，中途刷新也不会丢）
+      if (item.taste === 'no') pet.set({ bowl: id });
+      feeding = true;
+      pour(id, !!left).then(() => dog.feed(id, left)).then((r) => {
+        if (r === 'refused') toast(`${DOG_NAME}不吃${item.name}，点一下碗可以混点别的或者扔掉`, 4200);
+        else if (r === 'picked') toast(`${DOG_NAME}把${ITEMS[left].name}都挑出来剩在碗里了`, 4200);
+        else if (left) { pet.set({ bowl: null }); toast(`混在一起，${ITEMS[left].name}也吃光啦`, 3600); }
+      }).finally(() => { feeding = false; });
+      return;
+    }
+    if (item.kind === 'chew') {
+      if (dog.busy) return toast(`${DOG_NAME}正忙着呢，等一下下`);
+      use1();
+      setSelected(null);
+      toast(`${DOG_NAME}叼着${item.name}去地毯上啃啦`);
+      dog.chew(id, makeChew(id));
       return;
     }
     if (id === 'comb') return setSelected(selected === 'comb' ? null : 'comb');
     if (id === 'wipe') {
-      if (n === 0) return toast('湿巾用完啦，商店开张后可以买');
+      if (n === 0) return toast('湿巾用完啦，去小柜子看看吧');
       return setSelected(selected === 'wipe' ? null : 'wipe');
     }
     if (id === 'bath') {
-      if (n === 0) return toast('洗澡券用完啦，商店开张后可以买');
+      if (n === 0) return toast('洗澡券用完啦，去小柜子看看吧');
       if (dog.busy) return toast(`${DOG_NAME}正忙着呢，等一下下`);
       setSelected(null);
       return sendBath();
     }
-    if (id === 'ball') {
-      if (ball.out) return putBallAway(true);
+    if (item.kind === 'toy') {
+      if (toyBusy === id) return toast(`${DOG_NAME}正叼着${item.name}玩呢`);
+      if (ball.out && ball.kind === id) return putBallAway(true);
+      if (ball.out && !putBallAway(true)) return;
       if (dog.busy) return toast(`${DOG_NAME}正忙着呢，等一下下`);
       setSelected(null);
-      placeBallReady();
+      placeBallReady(id);
       return renderTray(true);
     }
   }
   function setSelected(v) {
     if (grooming_() && v !== selected) endGroom();
+    const was = selected;
     selected = v;
-    combEl.innerHTML = ICONS[v === 'wipe' ? 'wipe' : 'comb'];
+    combEl.innerHTML = iconOf(v === 'wipe' || v === 'mop' ? v : 'comb');
+    if ((v === 'mop') !== (was === 'mop')) {
+      mopBar.hidden = v !== 'mop';
+      document.body.classList.toggle('mopping', v === 'mop');
+      combEl.hidden = true;
+      lastPt = null;
+      if (v === 'mop') showWholeRoom(); else resetView();
+      onMop?.();
+    }
     renderTray(true);
   }
 
+  // 拖地的时候，屏幕下面的提示和“拖好了”
+  const mopBar = document.createElement('div');
+  mopBar.className = 'mop-bar';
+  mopBar.hidden = true;
+  mopBar.innerHTML = '<span>用手指在地板上来回拖</span><button type="button">拖好了</button>';
+  mopBar.querySelector('button').onclick = () => setSelected(null);
+  document.body.appendChild(mopBar);
+
   // —— 倒狗粮：袋子出现在食碗上方，倾斜，狗粮掉进碗里 ——
-  function pour(id) {
+  let feeding = false;
+  // 碗里剩的东西（上次打开网站时剩下的也在）
+  function showBowl(id = pet.get().bowl) {
+    if (id) fillBowl(room.bowlFood, id);
+    room.bowlFood.visible = !!id;
+  }
+  showBowl();
+  function pour(id, mix = false) {
     const [fx, fz] = LAYOUT.bowls.food;
     const bag = new THREE.Group();
-    const color = id === 'can' ? '#b9c2cc' : '#e9c79f';
+    const [color, labelColor] = bagColors(id);
+    fillBowl(room.bowlFood, id, mix);
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.08), new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
-    const label = new THREE.Mesh(new THREE.BoxGeometry(0.162, 0.06, 0.082), new THREE.MeshStandardMaterial({ color: id === 'can' ? '#e58fa7' : '#d9945f' }));
+    const label = new THREE.Mesh(new THREE.BoxGeometry(0.162, 0.06, 0.082), new THREE.MeshStandardMaterial({ color: labelColor }));
     label.position.y = 0.08;
     bag.add(body, label);
     bag.position.set(fx - 0.12, 0.45, fz);
@@ -196,7 +241,7 @@ export function createHome(ctx) {
         t += 0.016;
         bag.rotation.z = -Math.min(1, t / 0.5) * 1.9;
         if (t > 0.4 && t < 1.1 && Math.random() < 0.6) {
-          const b = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 4), new THREE.MeshStandardMaterial({ color: '#8a5a3a' }));
+          const b = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 4), new THREE.MeshStandardMaterial({ color: ITEMS[id]?.color || '#8a5a3a' }));
           b.position.set(fx + (Math.random() - 0.5) * 0.04, 0.38, fz + (Math.random() - 0.5) * 0.04);
           b.userData.v = 0;
           scene.add(b);
@@ -221,7 +266,7 @@ export function createHome(ctx) {
   // —— 梳毛模式：梳子跟着手指，在小柴身上来回划 ——
   const combEl = document.createElement('div');
   combEl.className = 'comb-cursor';
-  combEl.innerHTML = ICONS.comb;
+  combEl.innerHTML = iconOf('comb');
   combEl.hidden = true;
   document.body.appendChild(combEl);
   let grooming = false;
@@ -243,11 +288,22 @@ export function createHome(ctx) {
 
   // —— 小球：先放到门口，按住球往外甩 ——
   // out：球拿出来了（不在狗屋里）；ready：躺在地上，可以直接按住甩出去
-  const ball = { obj: null, pos: new THREE.Vector3(), vel: new THREE.Vector3(), active: false, still: 0, ready: false, out: false, chasing: false, touched: 0 };
+  const ball = { obj: null, kind: 'ball', pos: new THREE.Vector3(), vel: new THREE.Vector3(), active: false, still: 0, ready: false, out: false, chasing: false, touched: 0 };
+  // 小鸡、小熊的模型（买了才有）；小柴自己叼着玩的时候记在 toyBusy 里
+  const toyMeshes = {};
+  const toyMesh = (id) => (toyMeshes[id] = toyMeshes[id] || makeToy(id));
+  function mopAt(x, y) {
+    const p = screenToFloor(x, y);
+    if (!p || !getDog().wipePrints(p.x, p.z, 0.2)) return;
+    if (!getDog().printCount) { toast('地板擦得亮晶晶～'); setSelected(null); }
+  }
+  let toyBusy = null;
+  const isRound = () => ball.kind === 'ball';
   const R = 0.05;
-  function placeBallReady() {
-    const obj = room.toyBall;
-    scene.attach(obj);
+  function placeBallReady(kind = 'ball') {
+    ball.kind = kind;
+    const obj = kind === 'ball' ? room.toyBall : toyMesh(kind);
+    if (kind === 'ball') scene.attach(obj); else { scene.add(obj); obj.rotation.set(0, 0.6, 0); }
     ball.obj = obj;
     ball.active = false;
     ball.ready = true;
@@ -255,6 +311,7 @@ export function createHome(ctx) {
     ball.touched = performance.now();
     ball.pos.set(HOUSE.x - 0.45, R, HOUSE.z + HOUSE.d / 2 + 0.45);
     obj.position.copy(ball.pos);
+    if (!isRound()) obj.position.y = 0;
   }
   // 地上的球：可以直接再扔
   function ballLanded() {
@@ -263,19 +320,21 @@ export function createHome(ctx) {
     ball.pos.copy(ball.obj.position);
     ball.pos.y = R;
     ball.obj.position.copy(ball.pos);
+    if (!isRound()) { ball.obj.position.y = 0; ball.obj.rotation.x = 0; ball.obj.rotation.z = 0; }
     if (!open) putBallAway();
   }
   // 收回狗屋（点物品栏的小球 / 离开小窝视角 / 30 秒没人碰）
   function putBallAway(byTap = false) {
-    if (!ball.out) return;
+    if (!ball.out) return true;
     if (ball.active || ball.chasing || flick) {
-      if (byTap) toast(`${DOG_NAME}正在追球呢`);
-      return;
+      if (byTap) toast(`${DOG_NAME}正在追${ITEMS[ball.kind].name}呢`);
+      return false;
     }
-    room.toyBallHome();
+    if (ball.kind === 'ball') room.toyBallHome(); else scene.remove(ball.obj);
     ball.out = false;
     ball.ready = false;
     renderTray(true);
+    return true;
   }
   function ballScreenDist(x, y) {
     if (!ball.ready || !ball.obj) return Infinity;
@@ -337,7 +396,8 @@ export function createHome(ctx) {
     ball.still = 0;
     // 一扔出去小柴就跟着跑（不想玩的话马上扭头）
     ball.chasing = true;
-    getDog().chaseBall(ball.obj, 'ball', () => ball.active).then((ok) => {
+    if (ball.kind === 'chick') squeak();
+    getDog().chaseBall(ball.obj, ball.kind, () => ball.active).then((ok) => {
       ball.chasing = false;
       if (ok) ballLanded(); // 叼回来放在脚边
       else if (!ball.active) ballLanded();
@@ -372,10 +432,13 @@ export function createHome(ctx) {
       if (d > 1e-3) {
         pos.x += (dx / d) * st;
         pos.z += (dz / d) * st;
-        ball.obj.rotation.x += (dz / d) * st / R;
-        ball.obj.rotation.z -= (dx / d) * st / R;
+        if (isRound()) {
+          ball.obj.rotation.x += (dz / d) * st / R;
+          ball.obj.rotation.z -= (dx / d) * st / R;
+        }
       }
       ball.obj.position.copy(pos);
+      if (!isRound()) ball.obj.position.y = 0;
       if (d < 0.005) { ball.nudge = null; ball.active = false; if (!ball.chasing) ballLanded(); }
       return;
     }
@@ -407,8 +470,15 @@ export function createHome(ctx) {
       }
     }
     ball.obj.position.copy(pos);
-    ball.obj.rotation.x += (vel.z * dt) / R;
-    ball.obj.rotation.z -= (vel.x * dt) / R;
+    if (isRound()) {
+      ball.obj.rotation.x += (vel.z * dt) / R;
+      ball.obj.rotation.z -= (vel.x * dt) / R;
+    } else {
+      // 小鸡 / 小熊：在空中翻跟头，落地后慢慢坐正
+      ball.obj.position.y = pos.y - R;
+      if (pos.y > R + 0.01) { ball.obj.rotation.x += vel.z * dt * 6; ball.obj.rotation.y += dt * 4; }
+      else { ball.obj.rotation.x *= Math.max(0, 1 - dt * 8); ball.obj.rotation.z *= Math.max(0, 1 - dt * 8); }
+    }
     const speed = Math.hypot(vel.x, vel.z) + Math.abs(vel.y);
     if (pos.y <= R + 0.001 && speed < 0.08) {
       ball.still += dt;
@@ -436,7 +506,27 @@ export function createHome(ctx) {
   return {
     get isOpen() { return open; },
     get selected() { return selected; },
+    get feeding() { return feeding; },
+    showBowl,
+    // 点墙边的拖把（拖地不需要小柴在家）
+    mop() {
+      if (!getDog()?.printCount) return toast('地板很干净，不用拖');
+      setSelected('mop');
+    },
+    use: (id) => useItem(id, ITEMS[id].unlimited ? null : pet.get().inventory[id] ?? 0),
     get ball() { return ball; },
+    // 小柴自己叼着玩：挑一个买过、现在没被拿出去的毛绒玩具
+    toys: {
+      pick() {
+        const inv = pet.get().inventory || {};
+        const ids = ['chick', 'bear'].filter((id) => (inv[id] ?? 0) > 0 && !(ball.out && ball.kind === id));
+        if (!ids.length || open) return null;
+        const id = ids[Math.floor(Math.random() * ids.length)];
+        toyBusy = id;
+        return { id, mesh: toyMesh(id) };
+      },
+      done() { toyBusy = null; },
+    },
     open() {
       open = true;
       board.visible = true;
@@ -457,16 +547,17 @@ export function createHome(ctx) {
 
     // —— 手势：返回 true 表示这一下归狗屋视角处理 ——
     pointerDown(e) {
-      if (!open) return false;
-      if (ball.ready && ballScreenDist(e.clientX, e.clientY) < 70) {
+      if (!open && selected !== 'mop') return false;
+      if (open && ball.ready && ballScreenDist(e.clientX, e.clientY) < 70) {
         flick = { samples: [{ x: e.clientX, y: e.clientY, t: performance.now() }] };
         return true;
       }
-      if (grooming_()) {
+      if (grooming_() || selected === 'mop') {
         combEl.hidden = false;
         combEl.style.left = e.clientX + 'px';
         combEl.style.top = e.clientY + 'px';
         lastPt = { x: e.clientX, y: e.clientY };
+        if (selected === 'mop') mopAt(e.clientX, e.clientY);
         return true;
       }
       return false;
@@ -477,6 +568,16 @@ export function createHome(ctx) {
         if (flick.samples.length > 60) flick.samples.shift();
         const p = screenToFloor(e.clientX, e.clientY);
         if (p) ball.obj.position.set(p.x, 0.12, p.z);
+        return true;
+      }
+      if (selected === 'mop' && lastPt) {
+        combEl.style.left = e.clientX + 'px';
+        combEl.style.top = e.clientY + 'px';
+        // 手指划得快的时候，中间的也要擦到
+        const steps = Math.ceil(Math.hypot(e.clientX - lastPt.x, e.clientY - lastPt.y) / 10) || 1;
+        const from = lastPt;
+        lastPt = { x: e.clientX, y: e.clientY };
+        for (let i = 1; i <= steps && selected === 'mop'; i++) mopAt(from.x + ((e.clientX - from.x) * i) / steps, from.y + ((e.clientY - from.y) * i) / steps);
         return true;
       }
       if (grooming_() && lastPt) {
@@ -518,7 +619,7 @@ export function createHome(ctx) {
         flick = null;
         return true;
       }
-      if (grooming_()) {
+      if (grooming_() || selected === 'mop') {
         combEl.hidden = true;
         lastPt = null;
         return true;

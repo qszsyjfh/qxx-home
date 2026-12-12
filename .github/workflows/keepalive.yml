@@ -1,0 +1,16 @@
+# 每 3 天连一次数据库，免得免费项目太久没人用被暂停
+name: keep database awake
+on:
+  schedule:
+    - cron: '17 5 */3 * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: >
+          curl -fsS -o /dev/null -X POST
+          -H "apikey: sb_publishable_wqSVSlp0qPCzgdikdfFVnw_N8CxXDnL" -H "Content-Type: application/json"
+          -d '{"p_room":"preview","p_pass":"","p_entries":[]}'
+          https://bxvxdnzyhyfwndyrbbbf.supabase.co/rest/v1/rpc/qq_sync

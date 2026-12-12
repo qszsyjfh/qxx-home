@@ -1,20 +1,25 @@
 import * as THREE from 'three';
 import { buildRoom } from './room.js';
 import { loadDog } from './dog.js';
-import { SHIBA_LINES, DUCK_LINES, RELEASE, DOG_NAME, STARS_ENABLED, NIGHT, ZOOMIES, OUTINGS, CLEAN } from './config.js';
+import { SHIBA_LINES, duckLines, RELEASE, DOG_NAME, STARS_ENABLED, NIGHT, ZOOMIES, OUTINGS, CLEAN, STARS } from './config.js';
 import * as pet from './pet.js';
 import * as outings from './outings.js';
 import { PLAIN_WALK, WALK_BASE, EVENTS } from './walks.js';
 import { createHome } from './home-ui.js';
+import { createPanels } from './panels.js';
+import { squeak } from './goods.js';
+import { createGames } from './games.js';
+import { startSync, status as syncStatus } from './sync.js';
 
 // 每个物件点开后的说明（功能做好前先用占位）
 const FEATURES = {
+  // 没拆信封时显示（board、shop、computer）
   computer: ['电脑', '扫雷和数独会放在这里，很快开放。'],
   pillow: ['枕头', '睡不着的时候可以在这里聊聊天，很快开放。'],
   board: ['留言板', '你们俩的留言会贴在这面墙上，很快开放。'],
   radio: ['收音机', 'xmww 录给你的声音会在这里播放，很快开放。'],
   shop: ['小柜子', '用星星换狗罐头和小惊喜，很快开张。'],
-  jar: ['星星罐', '你攒的星星都会装进这个罐子里。'],
+  jar: ['星星罐', '你攒的星星都会装进这个罐子里。\n每天来看小柴、照顾它，都能拿到星星。'],
 };
 
 const canvas = document.getElementById('scene');
@@ -174,10 +179,11 @@ const duckObj = room.interactives.find((g) => g.userData.id === 'duck');
 const duckBubble = makeBubble(() => duckObj.userData.anchor);
 let lastLine = -1;
 function duckSay() {
-  let i = Math.floor(Math.random() * DUCK_LINES.length);
-  if (i === lastLine) i = (i + 1) % DUCK_LINES.length;
+  const lines = duckLines();
+  let i = Math.floor(Math.random() * lines.length);
+  if (i === lastLine) i = (i + 1) % lines.length;
   lastLine = i;
-  duckBubble.show(DUCK_LINES[i], { ms: 3800 });
+  duckBubble.show(lines[i], { ms: 3800 });
 }
 const dogAnchor = new THREE.Vector3();
 const dogBubble = makeBubble(() => (dog ? dog.object.userData.anchor : dogAnchor), 'bubble dog');
@@ -185,11 +191,26 @@ const dogBubble = makeBubble(() => (dog ? dog.object.userData.anchor : dogAnchor
 // —— 星星（规则还没定，先不显示）——
 const starCount = document.getElementById('starCount');
 function refreshStars() {
-  const n = STARS_ENABLED ? pet.get().stars : 0;
+  const n = STARS_ENABLED && unlocked ? pet.get().stars : 0;
   starCount.textContent = n;
   room.setJarStars(n);
 }
 refreshStars();
+pet.onChange(() => refreshStars());
+// 拿到星星时的提示（升级的星星写在升级提示里）
+pet.onStars((n, why) => {
+  const text = { visit: `今天第一次来看${DOG_NAME}`, care: `今天喂过、梳过毛、陪玩过啦` }[why];
+  if (text) setTimeout(() => toast(`${text} ⭐+${n}`, 3200), why === 'visit' ? 1200 : 600);
+});
+// 日记本：买了才出现在书桌上
+// 买了才有 / 拆了信封才有的东西；正在拖地时拖把在手上，墙边就没有
+function refreshDesk() {
+  const s = pet.get();
+  room.diaryBook.visible = unlocked && !!s.owned?.diaryBook;
+  room.keepBox.visible = unlocked;
+  room.mop.visible = unlocked && (s.inventory?.mop ?? 0) > 0 && !document.body.classList.contains('mopping');
+}
+refreshDesk();
 
 // 梳毛时飘出的小爱心
 function heartAt(x, y) {
@@ -203,7 +224,7 @@ function heartAt(x, y) {
 }
 
 function levelUp(up) {
-  toast(`${DOG_NAME}的好感度升级啦：${up.name} Lv.${up.level}`, 3600);
+  toast(`${DOG_NAME}的好感度升级啦：${up.name} Lv.${up.level}${up.stars ? ` ⭐+${up.stars}` : ''}`, 3600);
 }
 
 // —— 拉近镜头看某个地方；双击恢复 ——
@@ -267,7 +288,61 @@ const home = createHome({
   getDog: () => dog,
   isUnlocked: () => unlocked,
   sendBath: () => sendBath(),
+  onMop: () => refreshDesk(),
+  showWholeRoom: () => { view.targetZoom = ZOOM_FULL; view.targetPan.set(0, 0); },
 });
+const panels = createPanels({ openSheet, toast, events: EVENTS, onDiaryBought: () => refreshDesk(), onBowl: () => home.showBowl(), useFood: (id) => home.use(id), onUnread: (v) => { room.boardNew.visible = unlocked && v; } });
+document.getElementById('starBtn').addEventListener('click', () => { if (unlocked) panels.openStars(); });
+
+// —— 电脑里的小游戏 ——
+const games = createGames({
+  show: panels.openBlank,
+  progress: () => `扫雷和数独一共通关 ${pet.get().wins} 次 · 再通关 ${STARS.winsPerStar - (pet.get().wins % STARS.winsPerStar)} 次得 1 颗星星`,
+  onWin: () => {
+    const { wins, star } = pet.addWin();
+    toast(star ? `通关啦！满 ${STARS.winsPerStar} 次了 ⭐+1` : `通关啦！${wins % STARS.winsPerStar}/${STARS.winsPerStar}，满 ${STARS.winsPerStar} 次得 1 颗星星`, 3600);
+  },
+});
+
+// —— 互动时从小柴头顶飘出“加了多少” ——
+const DELTA_NAME = { fullness: '饱食', mood: '心情', clean: '清洁', energy: '精力', affection: '好感' };
+const DELTA_ORDER = ['fullness', 'mood', 'clean', 'affection', 'energy'];
+let quietDelta = false; // 出门的加减写在回来的卡片上，不飘
+const deltaText = (real) => DELTA_ORDER.filter((k) => real[k]).map((k) => `${DELTA_NAME[k]} ${real[k] > 0 ? '+' : '−'}${Math.abs(real[k])}`);
+const cappedSeen = new Set();
+let deltaSlot = 0;
+pet.onDelta((real, { capped, source }) => {
+  if (quietDelta || !unlocked || !dog || dog.away) return;
+  const list = DELTA_ORDER.filter((k) => real[k]).map((k) => ({ cls: real[k] > 0 ? k : 'minus', text: deltaText({ [k]: real[k] })[0] }));
+  // 每天每种互动加的好感有上限：到了就说一声（一天一种只说一次）
+  const key = pet.get().day + source;
+  if (capped && !cappedSeen.has(key)) { cappedSeen.add(key); list.push({ cls: 'affection', text: '这样玩的好感今天加满啦' }); }
+  const now = performance.now();
+  deltaSlot = Math.max(deltaSlot, now);
+  for (const { cls, text } of list) {
+    const wait = deltaSlot - now;
+    deltaSlot += 260;
+    setTimeout(() => {
+      tmp.copy(dog.object.userData.anchor).project(camera);
+      const e = document.createElement('div');
+      e.className = 'delta ' + cls;
+      e.textContent = text;
+      e.style.left = THREE.MathUtils.clamp(((tmp.x + 1) / 2) * window.innerWidth + 46, 60, window.innerWidth - 60) + 'px';
+      e.style.top = THREE.MathUtils.clamp(((1 - tmp.y) / 2) * window.innerHeight + 10, 90, window.innerHeight - 120) + 'px';
+      document.body.appendChild(e);
+      setTimeout(() => e.remove(), 1900);
+    }, wait);
+  }
+});
+
+// —— xmww 加减了星星：弹出原因 ——
+function showAdminStars(list) {
+  if (!unlocked) return;
+  if (!sheet.hidden) return setTimeout(() => showAdminStars(list), 1000); // 等她看完手头的卡片
+  const lines = list.slice(-6).map((e) => `${e.n > 0 ? '⭐ +' : '⭐ −'}${Math.abs(e.n)}${e.why ? '  ' + e.why : ''}`);
+  const sum = list.reduce((n, e) => n + e.n, 0);
+  openSheet(sum >= 0 ? 'xmww 给你送星星啦' : 'xmww 收走了几颗星星', lines.join('\n'), [{ label: '知道啦' }]);
+}
 
 // —— 深夜：0 点到 7 点陪玩够 10 分钟，小柴自己去睡 ——
 const NIGHT_KEY = 'qxx-night-v1';
@@ -350,7 +425,7 @@ let nextZoom = Date.now() + rand(...ZOOMIES.everyMinutes) * 60000;
 function zoomTick() {
   if (!unlocked || !dog || document.hidden || Date.now() < nextZoom) return;
   const s = pet.get();
-  if (dog.busy || dog.away || dog.nightLocked || dog.dragging || home.isOpen || s.mood < 50 || s.energy < 50 || !sheet.hidden) {
+  if (dog.busy || dog.away || dog.nightLocked || dog.dragging || home.isOpen || s.mood < 50 || s.energy < 50 || !sheet.hidden || panels.isOpen) {
     nextZoom = Date.now() + 2 * 60000;
     return;
   }
@@ -363,25 +438,35 @@ let awayUntil = 0;
 function applyWalk(ev) {
   const eff = ev ? { ...ev.effect } : { ...PLAIN_WALK };
   if (ev) for (const [k, v] of Object.entries(WALK_BASE)) eff[k] = (eff[k] || 0) + v;
+  quietDelta = true;
+  let real = {};
+  const off = pet.onDelta((r) => { real = r; });
   const up = pet.change(eff);
+  off();
+  quietDelta = false;
   if (up) levelUp(up);
   const patch = {};
+  // 带回来的东西先记下来：还没摘下来就刷新，也还在它身上
+  if (ev?.item) patch.carried = [...pet.get().carried, { ...ev.item, event: ev.id, uid: Date.now() }];
   // 踩泥彩蛋：清洁度直接掉到很低（必须洗澡）；清洁度低于 50 回来，脚上就带泥
   if (ev?.mud) patch.clean = Math.min(pet.get().clean, CLEAN.mudWalk);
   if ((patch.clean ?? pet.get().clean) < CLEAN.muddy) patch.pawMud = true;
   if (ev?.diary) patch.diary = [...(pet.get().diary || []), { date: Date.now(), text: ev.diary, event: ev.id }];
   if (Object.keys(patch).length) pet.set(patch);
+  // 偶尔叼回一颗星星
+  const stars = STARS_ENABLED && Math.random() < STARS.walkChance ? pet.addStars(STARS.walkStars, 'walk', `${DOG_NAME}出门叼回来的`) : 0;
+  return { stars, item: patch.carried?.at(-1) || null, change: deltaText(real).join(' · ') };
 }
 async function returnFromWalk(forced) {
   awayUntil = 0;
   awayKind = null;
   const ev = forced === undefined ? outings.pickEvent() : forced;
   outings.settle(ev);
-  applyWalk(ev);
-  await dog.comeBack({ sad: !!ev?.sad, item: ev?.item ? { ...ev.item, event: ev.id } : null, onEnter: () => showWalkCard(ev) });
+  const { stars, item, change } = applyWalk(ev);
+  await dog.comeBack({ sad: !!ev?.sad, item, onEnter: () => showWalkCard(ev, stars, change) });
 }
 // 回来后的小卡片：今天出门遇到了什么 + 今天的日记；带了东西就接着问收不收
-function showWalkCard(ev) {
+function showWalkCard(ev, stars = 0, change = '') {
   const lines = [];
   if (ev) {
     lines.push(ev.what);
@@ -390,10 +475,12 @@ function showWalkCard(ev) {
   } else {
     lines.push('就在外面随便逛了逛，闻了闻路边的小草');
   }
+  if (stars) lines.push(`\n嘴里还叼回来 ⭐ ${stars} 颗星星`);
   const s = pet.get();
   if (s.clean < CLEAN.needBath) lines.push('\n（身上脏兮兮的，梳子和湿巾都不管用了，要送去洗澡）');
   else if (s.pawMud) lines.push('\n（脚上带泥回来了，用湿巾擦擦吧）');
   if (ev?.item) lines.push('\n可以把它身上的东西摘下来哦');
+  if (change) lines.push('\n' + change);
   openSheet(`${DOG_NAME}溜达回来啦`, lines.join('\n'), [{ label: '知道啦' }]);
 }
 // 她开着网站的时候小柴不会当面出门：这段时间直接记作“在家”
@@ -439,7 +526,7 @@ async function returnFromBath() {
   pet.set({ bathUntil: 0, pawMud: false });
   const up = pet.change({ clean: 100, mood: -10, affection: 3 }, 'bath');
   if (up) levelUp(up);
-  dog.clearPrints();
+  // 洗澡只洗小柴：地上的脚印还在，要用拖把擦
   outings.settle(null);
   await dog.comeBack({ bath: true });
   sparkleOnDog();
@@ -498,7 +585,7 @@ async function startOutings() {
 
 // —— 带回来的东西：收下 / 扔进垃圾桶（两种都会记进图鉴）——
 function recordItem(item, trashed) {
-  pet.set({ collection: [...(pet.get().collection || []), { name: item.name, emoji: item.emoji, date: Date.now(), event: item.event, trashed }] });
+  pet.set({ carried: pet.get().carried.filter((c) => c.uid !== item.uid), collection: [...(pet.get().collection || []), { name: item.name, emoji: item.emoji, date: Date.now(), event: item.event, trashed }] });
 }
 function shrinkAway(sprite) {
   const s0 = sprite.scale.x;
@@ -554,6 +641,14 @@ async function activate(id, point, extra) {
   if (id === 'desk') return focusOn(clickables.find((g) => g.userData.id === 'desk').userData.anchor, 5);
   if (id === 'duck') return duckSay();
   if (id === 'calendar') return room.flipCalendar();
+  if (id === 'shop' && unlocked) return panels.openShop();
+  if (id === 'diary') return panels.openDiary();
+  if (id === 'collection') return panels.openCollection();
+  if (id === 'board' && unlocked) return panels.openBoard();
+  if (id === 'mop') return home.mop();
+  if (id === 'computer' && unlocked) return games.open();
+  if (id === 'trash') return unlocked && panels.openTrash();
+  if (id === 'bowl') return unlocked && !home.feeding && panels.openBowl();
   if (id === 'house') {
     if (!unlocked) return openSheet('小狗的家', '喂食、玩耍、梳毛都在这里，很快开放。');
     if (home.isOpen) return;
@@ -587,20 +682,40 @@ document.getElementById('letterGo').onclick = () => {
   let firstOpen = true;
   try { firstOpen = localStorage.getItem(SEEN_KEY) !== RELEASE.id; localStorage.setItem(SEEN_KEY, RELEASE.id); } catch {}
   // 信里送的东西放进物品栏（每封信只送一次）
+  unlocked = true;
   if (firstOpen && RELEASE.gifts) {
     const inv = { ...pet.get().inventory };
-    for (const [k, n] of Object.entries(RELEASE.gifts)) inv[k] = (inv[k] ?? 0) + n;
+    for (const [k, n] of Object.entries(RELEASE.gifts)) if (k !== 'stars') inv[k] = (inv[k] ?? 0) + n;
     pet.set({ inventory: inv });
+    if (RELEASE.gifts.stars) pet.addStars(RELEASE.gifts.stars, 'gift', '信里送的', 'gift-' + RELEASE.id);
   }
-  unlocked = true;
   room.envelope.visible = false;
-  if (dog) firstReturn();
+  refreshStars();
+  refreshDesk();
+  if (dog) {
+    if (RELEASE.firstEvent) firstReturn();
+    else startOutings();
+  }
+  pet.dailyVisit();
+  // 还没连过口令：拆完信问一次（以后点右上角的星星也能输）
+  if (syncStatus() === 'off') setTimeout(() => {
+    if (!sheet.hidden || panels.isOpen) return;
+    openSheet('要和 xmww 连上吗？', '输入你们俩的口令，就能互相留言、收到 xmww 送的星星。\n以后点右上角的星星也可以输。', [{ label: '输入口令', onClick: () => panels.openConnect() }, { label: '以后再说', ghost: true }]);
+  }, 5000);
   if (RELEASE.focus === 'house') {
     focusOn(dog ? dog.houseView() : houseObj.userData.anchor, 2.6, 0.12);
     houseGlow = 4.5;
     const hint = document.getElementById('hint');
     hint.textContent = `点点${DOG_NAME}的家`;
     hint.style.opacity = 1;
+  } else if (RELEASE.focus) {
+    const g = clickables.find((o) => o.userData.id === RELEASE.focus);
+    if (g) {
+      focusOn(g.userData.anchor, 2.6, 0.05);
+      const hint = document.getElementById('hint');
+      hint.textContent = `点点${g.userData.label || '它'}`;
+      hint.style.opacity = 1;
+    }
   }
 };
 
@@ -715,7 +830,7 @@ function endPointer(e) {
     if (home.isOpen) {
       // 小窝视角：点小柴 / 带回来的东西 / 狗屋（含毛毡牌）照常；点其他地方回到房间
       const { id, point, sprite } = gesture.hit;
-      if (id === 'dog' || id === 'item') activate(id, point, { sprite });
+      if (id === 'dog' || id === 'item' || id === 'trash' || (id === 'bowl' && pet.get().bowl)) activate(id, point, { sprite });
       else if (id !== 'house') home.close();
       lastTap = { t: 0, x: 0, y: 0 };
     } else if (isDouble) {
@@ -769,7 +884,7 @@ renderer.setAnimationLoop(() => {
 // 状态按真实时间结算；小柴每 45 秒左右看看要不要自己去做点什么
 setInterval(() => { pet.persist(); if (home.isOpen) home.refresh(); }, 30000);
 setInterval(() => {
-  if (unlocked && dog && !home.isOpen && !dog.dragging && !dog.away && !dog.nightLocked && sheet.hidden) dog.autonomy();
+  if (unlocked && dog && !home.isOpen && !dog.dragging && !dog.away && !dog.nightLocked && sheet.hidden && !panels.isOpen) dog.autonomy();
 }, 45000);
 setInterval(() => { zoomTick(); outingTick(); }, 10000);
 window.addEventListener('pagehide', () => { pet.persist(); saveNight(); });
@@ -779,16 +894,21 @@ const loading = document.getElementById('loading');
 loadDog(scene, room, {
   say: (text, opts) => dogBubble.show(text, opts),
   levelUp,
+  squeak,
+  toys: home.toys,
 })
   .then(async (d) => {
     dog = d;
-    if (import.meta.env.DEV) window.__app = { scene, camera, dog: d, view, THREE, pet, outings, home, night, unlock: () => document.getElementById('letterGo').click() };
+    if (import.meta.env.DEV) window.__app = { scene, camera, dog: d, view, THREE, pet, outings, home, panels, games, night, unlock: () => document.getElementById('letterGo').click() };
     loading.classList.add('done');
     // 测试面板：只在预览版和本地开发时存在，正式版打包时这段会被整个删掉
     if (import.meta.env.MODE !== 'production' && new URLSearchParams(location.search).has('test')) {
       import('./testpanel.js').then(({ mountTestPanel }) => mountTestPanel({ dog, pet, events: EVENTS, returnFromWalk, goBed, forceWake }));
     }
+    for (const item of pet.get().carried) dog.attachItem(item); // 上次还没摘下来的
+    startSync(showAdminStars, (id) => { if (unlocked) panels.boardNotice(id); });
     if (!unlocked) return; // 不提示，等她自己发现信封
+    pet.dailyVisit();
     if ((night.sleptUntil || 0) > Date.now()) dog.startNightAsleep();
     else startOutings();
   })

@@ -76,6 +76,11 @@ export function mountTestPanel(api) {
       btn('脏到要洗澡（清洁 10）', () => pet.set({ pawMud: true, clean: 10 })),
       btn('变干净', () => { pet.set({ pawMud: false, clean: 100 }); dog.clearPrints(); }),
       btn('湿巾和洗澡券各 +2', () => { const inv = { ...pet.get().inventory }; inv.wipe = (inv.wipe || 0) + 2; inv.bath = (inv.bath || 0) + 2; pet.set({ inventory: inv }); }),
+      btn('星星 +50', () => pet.addStars(50, 'test', '测试')),
+      btn('踩一地泥脚印', async () => { await waitIdle(); pet.set({ pawMud: true, clean: 40 }); await dog.muddyWander(); }),
+      btn('小游戏通关 1 次', () => pet.addWin()),
+      btn('所有吃的、玩具各 +1', () => { const inv = { ...pet.get().inventory }; for (const k of ['beefCan', 'salmonCan', 'goatMilk', 'pumpkin', 'chickenJerky', 'duckJerky', 'beefCubes', 'fdQuail', 'fdSalmon', 'fdYolk', 'apple', 'blueberry', 'sweetPotato', 'carrot', 'dentalBone', 'yakChew', 'rawhide', 'duckStick', 'cake', 'can']) inv[k] = (inv[k] || 0) + 1; inv.chick = 1; inv.bear = 1; inv.mop = 1; pet.set({ inventory: inv }); }),
+      btn('自己叼玩具玩', async () => { await waitIdle(); await dog.playWithToy(); }),
       btn('爱答不理', () => pet.set({ mood: 15, charmedUntil: 0 })),
       btn('心情变好', () => pet.set({ mood: 95 })),
       btn('好感升一级', () => {
@@ -121,6 +126,7 @@ export function mountTestPanel(api) {
         Object.keys(localStorage).filter((k) => k.startsWith('qxx-')).forEach((k) => localStorage.removeItem(k));
         // 离开页面时别再把旧状态存回去
         localStorage.setItem = () => {};
+        pet.stopSaving();
         location.href = location.pathname + '?test';
       }),
     ));

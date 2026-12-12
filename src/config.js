@@ -7,8 +7,7 @@ export const DOG_NAME = '小柴';
 export const DUCK_LINES = [
   '嘎！把问题讲给我听听？',
   '卡住了就先睡觉噢 明天的你会更聪明的',
-  'bug 不会跑 可以先休息一下',
-  '你已经很棒了 嘎。',
+  '你已经很棒了呀',
   '问问xmww呢 嘎。',
   '不要戳我啦TvT',
   '本鸭预测 该用户好像很喜欢xmww呢',
@@ -38,7 +37,35 @@ export const DUCK_LINES = [
   '🔮: 疯狂的爱上xmww吧！',
   '嘿嘿你被我变成迷你党百事党原神党啦 亲xmww十下方可解除诅咒',
   '记得喝水 嘎嘎',
+  '好想吃柴柴的蓝莓呀TvT',
+  'qq我要举报！今天你不在的时候柴跳上来想咬我..',
+  'qq如果我叫小鸭哞哞的话你会不会更喜欢我一点呢',
+  '你一直在戳我呢..痛痛',
+  '貌似您从来没有喂过本鸭呢 哼',
+  'xmww说想和你那个一下 那个是什么呀 我也想和你们一起玩',
+  'xmww想你啦啦啦啦',
+  'qxx今日任务：亲亲她最爱的老婆98/100',
+  '欧巴 重启充电宝',
+  
+  
 ];
+
+// 小黄鸭的限时台词：这几天只说这几句，过了就自动回到上面那些
+// 日期按北京时间算，from 和 to 当天都包括在内；不想要限时台词就把 lines 清空
+export const DUCK_SPECIAL = {
+  from: '2026-12-13',
+  to: '2026-12-19',
+  lines: [
+    '戳我干嘛 应该戳戳xmww的',
+    '不要在xmww面前当哑巴呀 不然有人晚上会对着本鸭哭哭的',
+    '今天有认真亲亲你最爱的最珍视的最喜欢的老婆嘛',
+  ],
+};
+export function duckLines(now = Date.now()) {
+  const day = new Date(now + 8 * 3600 * 1000).toISOString().slice(0, 10); // 北京时间的日期
+  const s = DUCK_SPECIAL;
+  return s.lines.length && day >= s.from && day <= s.to ? s.lines : DUCK_LINES;
+}
 
 // 书桌上的台历：永远是 1 天；再点一下翻到对戒进度
 export const RING_PROGRESS = '1/5';
@@ -50,9 +77,9 @@ export const CODE_LINES = [
   '  if (tired) sleep();',
   '}',
   '',
-  'const home = you + me;',
+  'const home = xmww + qxx;',
   'love.forEach(day => smile());',
-  '// TODO: 想xmww 收拾行李 夸夸xmww',
+  '// TODO:抱抱xmww 亲亲xmww',
 ];
 
 // —— 小柴的脾气（柴犬式台词）——
@@ -82,13 +109,20 @@ export const SHIBA_LINES = {
   zoomEnd: ['呼……呼……', '（吐着舌头趴下）', '跑累啦'],
   missYou: ['汪！你怎么才来呀！', '汪汪！想死你了', '（绕着你转圈圈）'],
   backHome: ['我回来啦', '（摇着尾巴进门）', '汪！'],
-  backSad: ['……', '（耷拉着耳朵）', '（躲进了狗屋）'],
-  tooDirty: ['梳不动了…要去洗澡了TT', '（毛都打结了）', '我脏脏的…'],
-  wipeFlinch: ['（缩了一下脚）', '凉！', '不要擦嘛…'],
+  backSad: ['……', '（耷拉着耳朵）', 'TvT', '呜呜', '（躲进了狗屋）'],
+  tooDirty: ['梳不动了…好像要去洗澡了TT', '（毛都打结了）', '我脏脏的…ovo'],
+  wipeFlinch: ['（缩了一下脚）', '凉到我啦！', '不要擦嘛…'],
   wipeDone: ['…好吧 擦干净了', '（甩了甩爪子）', '哼 脚香香的了'],
   notDirty: ['我脚不脏呀', '（把爪子藏起来）'],
   itemOff: ['（抖了抖）', '拿走吧拿走吧', '那是我带给你的！'],
-  bathBack: ['哼…再也不去了', '（使劲甩毛）', '香是香 但是我不开心'],
+  loveFood: ['（尾巴摇成了螺旋桨）', '这个最好吃呀！！', '这里是天堂吧', '还要还要嘛', '好美味好好吃呀', ],
+  mehFood: ['还行吧…', '（吃了两口就不吃了）', '勉强吃一点'],
+  pickOut: ['（把不爱吃的都挑出来了ovo）', '我只吃好吃的那半', '这是一个骗局呢。'],
+  noFood: ['（闻了闻 扭头走了）', '我的罐头呢！','这是给鸭子吃的吧','额 我们破产了？', '哼 不吃'],
+  chew: ['（咔嚓咔嚓）', '（抱着啃啃啃）', '磨牙好酥糊'],
+  toyCarry: ['看我叼着什么呢！', '（叼着到处走ovo）', '这是我的宝宝心肝呀'],
+  hugToy: ['（抱着小熊趴下了）', '小熊陪我睡觉觉呀'],
+  bathBack: ['哼…再也不去了', '（使劲甩毛）', '我不喜欢洗澡嘛TT', '刚才是地狱吗。一定是噩梦吧',],
 };
 
 // —— 小柴的状态 ——
@@ -103,14 +137,13 @@ export const AFFECTION_LEVELS = [
   { at: 280, name: '离不开你' },
   { at: 450, name: '命中注定' },
 ];
-// 星星规则还没定，先关掉（改成 true 才会发星星）
-export const STARS_ENABLED = false;
+// 改成 false 就不发星星
+export const STARS_ENABLED = true;
 // 每升一级奖励的星星，以及每天最多因此拿到的星星
 export const STARS_PER_LEVEL = 5;
 export const LEVEL_STARS_DAILY_CAP = 5;
 // 每种互动每天最多加多少好感度
 export const AFFECTION_DAILY_CAP = { poke: 5, play: 10, groom: 9, feed: 6 };
-
 // —— 小柴的脾气：心情低于多少就爱答不理（按好感度等级）——
 export const ALOOF_BELOW = { 1: 60, 2: 60, 3: 50, 4: 40, 5: 30, 6: 30 };
 // 喂完吃的之后，多久之内不会爱答不理（分钟）
@@ -131,29 +164,94 @@ export const OUTINGS = { perDays: 2, times: 3, minutes: [10, 60], between: [8, 2
 // 踩泥彩蛋回来清洁度直接降到 mudWalk；去宠物店洗澡要 bathMinutes 分钟
 export const CLEAN = { muddy: 50, needBath: 20, mudWalk: 15, comb: 30, wipe: 20, bathMinutes: 2 };
 
-// —— 物品：小柴对每个玩具的喜好（0–1），商店里不显示 ——
+// —— 物品 ——
+// kind：food 倒进碗里吃 / chew 趴在地毯上抱着啃 / toy 扔出去叼回来 / tool 梳子 / wipe 湿巾 / bath 洗澡券 / book 日记本
+// 吃的：fullness 加多少饱食，mood 加多少心情
+// taste 挑食（柴犬嘴很刁）：love 最爱（吃得特别香，心情 ×1.6）/ ok 正常 / meh 勉强吃两口（效果减半）/ no 闻一下就走开（剩在碗里，点碗可以混点别的或者扔掉）
+// 玩具：like 是小柴想不想追（0–1）
 export const ITEMS = {
-  kibble: { name: '狗粮', kind: 'food', unlimited: true },
-  can: { name: '罐头', kind: 'food' },
+  kibble: { name: '狗粮', kind: 'food', unlimited: true, fullness: 25, mood: 3, taste: 'ok', bowl: 'kibble' },
+  can: { name: '鸡肉罐头', kind: 'food', fullness: 45, mood: 10, taste: 'ok', bowl: 'mash', color: '#e9b3a8' },
+  beefCan: { name: '牛肉罐头', kind: 'food', fullness: 45, mood: 12, taste: 'love', bowl: 'mash', color: '#a8665a' },
+  salmonCan: { name: '三文鱼罐头', kind: 'food', fullness: 45, mood: 10, taste: 'ok', bowl: 'mash', color: '#f0a07c' },
+  goatMilk: { name: '羊奶', kind: 'food', fullness: 15, mood: 8, taste: 'ok', bowl: 'milk', color: '#fbf6ec' },
+  pumpkin: { name: '南瓜泥', kind: 'food', fullness: 20, mood: 4, taste: 'meh', bowl: 'mash', color: '#f0a43c' },
+  chickenJerky: { name: '鸡胸肉干', kind: 'food', fullness: 12, mood: 12, taste: 'love', bowl: 'strips', color: '#d9a36a' },
+  duckJerky: { name: '鸭肉干', kind: 'food', fullness: 12, mood: 9, taste: 'ok', bowl: 'strips', color: '#b9784f' },
+  beefCubes: { name: '牛肉粒', kind: 'food', fullness: 12, mood: 10, taste: 'ok', bowl: 'cubes', color: '#8a4d3c' },
+  fdQuail: { name: '冻干鹌鹑', kind: 'food', fullness: 10, mood: 15, taste: 'love', bowl: 'cubes', color: '#e8c9a0' },
+  fdSalmon: { name: '冻干三文鱼', kind: 'food', fullness: 10, mood: 14, taste: 'love', bowl: 'cubes', color: '#f2a58a' },
+  fdYolk: { name: '冻干蛋黄', kind: 'food', fullness: 8, mood: 9, taste: 'ok', bowl: 'cubes', color: '#f5c84c' },
+  apple: { name: '苹果片', kind: 'food', fullness: 6, mood: 7, taste: 'ok', bowl: 'slices', color: '#fbf0d6' },
+  blueberry: { name: '蓝莓', kind: 'food', fullness: 5, mood: 5, taste: 'meh', bowl: 'berries', color: '#4d5fa8' },
+  sweetPotato: { name: '地瓜干', kind: 'food', fullness: 10, mood: 9, taste: 'ok', bowl: 'strips', color: '#e8913c' },
+  carrot: { name: '胡萝卜条', kind: 'food', fullness: 5, mood: 3, taste: 'no', bowl: 'strips', color: '#f07a2e' },
+  dentalBone: { name: '洁齿骨', kind: 'chew', fullness: 5, mood: 8, taste: 'ok', chew: 'bone', color: '#cfe6dc' },
+  yakChew: { name: '牦牛奶酪棒', kind: 'chew', fullness: 8, mood: 14, taste: 'love', chew: 'stick', color: '#f3ead6' },
+  rawhide: { name: '牛皮卷', kind: 'chew', fullness: 5, mood: 9, taste: 'ok', chew: 'roll', color: '#e6c79a' },
+  duckStick: { name: '鸭肉洁齿棒', kind: 'chew', fullness: 6, mood: 10, taste: 'ok', chew: 'stick', color: '#c98a5e' },
+  cake: { name: '狗狗小蛋糕', kind: 'food', fullness: 20, mood: 20, taste: 'love', bowl: 'cake', color: '#f2c9d4' },
   ball: { name: '小球', kind: 'toy', like: 0.85 },
+  chick: { name: '吱吱小鸡', kind: 'toy', like: 0.95 },
+  bear: { name: '毛绒小熊', kind: 'toy', like: 0.9 },
   comb: { name: '梳子', kind: 'tool' },
+  mop: { name: '拖把', kind: 'tool' },
   wipe: { name: '湿巾', kind: 'wipe' },
   bath: { name: '洗澡券', kind: 'bath' },
+  diaryBook: { name: '日记本', kind: 'book' },
 };
 // 一开始就有的东西
 export const START_INVENTORY = { kibble: 1, can: 0, ball: 1, comb: 1, wipe: 0, bath: 0 };
 
+// —— 小柜子（商店）：从上到下就是货架上的顺序 ——
+// price 要几颗星星；desc 货架上的一句描述（你来写）
+// 想上架别的吃的：从上面的 ITEMS 里复制编号（比如 fdSalmon）加一行就行
+// 日记本、拖把、玩具买一个就够了，买过就从货架上消失
+export const SHOP = [
+  { id: 'can', price: 3, desc: '' },
+  { id: 'beefCan', price: 4, desc: '' },
+  { id: 'chickenJerky', price: 3, desc: '' },
+  { id: 'fdQuail', price: 5, desc: '' },
+  { id: 'apple', price: 2, desc: '' },
+  { id: 'carrot', price: 1, desc: '' },
+  { id: 'dentalBone', price: 3, desc: '' },
+  { id: 'yakChew', price: 5, desc: '' },
+  { id: 'wipe', price: 20, desc: '' },
+  { id: 'bath', price: 50, desc: 'kiosk宠物店洗澡卷' },
+  { id: 'mop', price: 15, desc: '清除狗狗脚印的神奇拖把' },
+  { id: 'chick', price: 12, desc: '叽叽叽叽' },
+  { id: 'bear', price: 15, desc: '' },
+  { id: 'diaryBook', price: 10, desc: '' },
+];
+
+// —— 星星 ——
+// dailyVisit：每天第一次来；careAll：当天喂过、梳过毛、陪玩过三样都做了（一天一次）
+// walkChance：出门回来叼回星星的机会，walkStars：叼回几颗
+// winsPerStar：扫雷和数独的通关次数合在一起算，每满几次得 1 颗
+export const STARS = { dailyVisit: 3, careAll: 2, walkChance: 0.25, walkStars: 1, winsPerStar: 3 };
+
+// —— 和数据库同步星星 ——
+// 这里只放公开密钥（publishable），口令和管理密码绝不写进代码
+// room：正式版用 live，预览版用 preview，两边的星星互不影响
+export const SYNC = {
+  url: 'https://bxvxdnzyhyfwndyrbbbf.supabase.co',
+  key: 'sb_publishable_wqSVSlp0qPCzgdikdfFVnw_N8CxXDnL',
+  seconds: 5,
+};
+
 // —— 发布时的信封 ——
 // 每次“发布给 qq”时改一个新的 id，书桌上台历前就会出现一个信封；她打开之前，新功能都锁着
 export const RELEASE = {
-  id: 'phase2-winter-house',
+  id: 'phase3-shop',
   title: '一个神秘信封',
-  text: '冬天到啦 xmww 网购了一个暖暖的布艺狗屋\n小柴今天进行了第一次外出\n现在已经住进去啦\n快去敲敲它的门看看它今天玩什么啦和有什么新功能吧！',
+  // ↓ 占位，等你写
+  text: 'xmww超市开张啦！\n照顾小柴可以攒星星 用星星换零食和新玩具吧！\n买一本日记本 就可以看小柴写的所有日记噢\n它带回来的垃圾和宝贝 都会收在小窝的收藏夹里',
   button: '去看看',
-  focus: 'house',
-  // 打开信封后小柴第一次出门回来带的彩蛋（walks.js 里的编号）
-  firstEvent: 'g01',
-  // 打开信封时送进物品栏的东西，以及信最后单独的一行
-  gifts: { bath: 2, wipe: 2 },
-  giftLine: '附赠：宠物店洗澡券 ×2、擦脚湿巾 ×2',
+  // 打开信后镜头去哪：'house' 狗屋 / 'shop' 小柜子
+  focus: 'shop',
+  // 打开信封后小柴第一次出门回来带的彩蛋（walks.js 里的编号）；不需要就写 null
+  firstEvent: null,
+  // 打开信封时送的东西（stars 是星星，其他是物品编号），以及信最后单独的一行
+  gifts: { stars: 10 },
+  giftLine: '附赠：星星 ×10',
 };

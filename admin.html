@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>小窝管理</title>
+<style>
+  :root { --bg: #f6f1ea; --card: #fffdf9; --line: #e2d6c6; --text: #3a2f28; --muted: #7d6e61; --warm: #e0a164; --pink: #c4507a; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1a1512; --card: #27201b; --line: #43372e; --text: #f0e4d6; --muted: #b3a190; --warm: #e7b07a; --pink: #f09ab5; } }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  main { max-width: 480px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 16px 40px; }
+  h1 { font-size: 20px; margin: 0; } h2 { font-size: 16px; margin: 0 0 10px; }
+  .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+  input { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+  label { display: block; font-size: 14px; color: var(--muted); margin-bottom: 10px; } label input { margin-top: 4px; }
+  button { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+  button:disabled { opacity: .5; }
+  button.main { width: 100%; background: var(--warm); border-color: var(--warm); color: #2a1d12; font-weight: 600; }
+  button.on { border-color: var(--pink); color: var(--pink); font-weight: 600; }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1; }
+  .amount { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; } .amount input { text-align: center; font-size: 20px; } .amount button { min-width: 52px; font-size: 20px; }
+  .total { font-size: 44px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); font-size: 14px; margin: 0; } .msg { min-height: 1.5em; margin: 10px 0 0; font-size: 14px; color: var(--pink); }
+  .tabs { display: flex; gap: 6px; margin-bottom: 14px; } .tabs button { flex: 1; padding: 9px 4px; }
+  textarea { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; resize: vertical; }
+  .msg-item { padding: 12px 0; border-bottom: 1px solid var(--line); } .msg-item p { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg-item .re { padding-left: 8px; border-left: 2px solid var(--line); font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+  .small { padding: 4px 10px; font-size: 14px; } .acts { display: flex; gap: 8px; margin-top: 6px; } .off { opacity: .55; }
+  .topic { font-family: Consolas, Menlo, monospace; font-size: 14px; overflow-wrap: anywhere; padding: 10px; border-radius: 10px; background: var(--bg); margin: 10px 0; user-select: all; }
+  .item { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); } .item:last-child { border: none; }
+  .item div { flex: 1; min-width: 0; overflow-wrap: anywhere; } .item small { display: block; color: var(--muted); } .item b { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+  <form id="login" class="card" hidden>
+    <h2>登录</h2>
+    <label>邮箱<input id="email" type="email" autocomplete="username" required></label>
+    <label>密码<input id="password" type="password" autocomplete="current-password" required></label>
+    <button class="main" type="submit">登录</button>
+    <p class="msg" id="loginMsg"></p>
+  </form>
+  <div id="app" hidden>
+    <div class="head"><h1>小窝管理</h1><button id="logout" type="button">退出</button></div>
+    <div class="row" style="margin-bottom:14px"><button type="button" data-room="live">qq 的正式版</button><button type="button" data-room="preview">预览版（测试）</button></div>
+    <div class="tabs"><button type="button" data-tab="stars">星星</button><button type="button" data-tab="board">留言</button><button type="button" data-tab="rewards">奖励</button><button type="button" data-tab="set">设置</button></div>
+    <section id="tab-stars">
+    <div class="card">
+      <p class="muted" id="who"></p>
+      <div class="total">⭐ <span id="balance">…</span></div>
+      <p class="muted" id="fresh"></p>
+    </div>
+    <form class="card" id="addForm">
+      <h2>加减星星</h2>
+      <div class="amount"><button type="button" id="minus" aria-label="减 1">−</button><input id="n" type="text" inputmode="numeric" value="3" aria-label="几颗"><button type="button" id="plus" aria-label="加 1">+</button></div>
+      <label>原因（她会看到）<input id="why" maxlength="60" placeholder="比如：今天好好吃饭" autocomplete="off"></label>
+      <div class="row"><button class="main" type="submit" value="1">送给她</button><button type="submit" value="-1">扣掉</button></div>
+      <p class="msg" id="addMsg" role="status"></p>
+    </form>
+    <div class="card"><h2>记录</h2><div id="list"></div></div>
+    </section>
+    <section id="tab-board" hidden>
+      <form class="card" id="postForm">
+        <h2>给她留言</h2>
+        <p class="muted" id="replyTo" hidden></p>
+        <textarea id="postText" rows="3" maxlength="500" aria-label="留言内容"></textarea>
+        <button class="main" type="submit" style="margin-top:10px">贴到墙上</button>
+        <p class="msg" id="postMsg" role="status"></p>
+      </form>
+      <div class="card">
+        <div class="head" style="margin:0"><h2 style="margin:0">留言</h2><button type="button" class="small" id="export">导出全部留言</button></div>
+        <div id="msgs"></div>
+        <button type="button" id="older" style="width:100%;margin-top:10px" hidden>看更早的</button>
+      </div>
+    </section>
+    <section id="tab-rewards" hidden>
+      <div class="card"><h2>她换了什么</h2><div id="mine"></div></div>
+      <form class="card" id="rewardForm">
+        <h2 id="rewardTitle">上架新奖励</h2>
+        <label>名字<input id="rName" maxlength="30" placeholder="比如：奶茶一杯" autocomplete="off" required></label>
+        <label>说明（可以不写）<input id="rNote" maxlength="100" autocomplete="off"></label>
+        <label>要几颗星星<input id="rPrice" type="text" inputmode="numeric" required></label>
+        <div class="row"><button class="main" type="submit">保存</button><button type="button" id="rCancel" hidden>不改了</button></div>
+        <p class="msg" id="rewardMsg" role="status"></p>
+      </form>
+      <div class="card"><h2>奖励货架</h2><div id="rewards"></div></div>
+    </section>
+    <section id="tab-set" hidden>
+    <form class="card" id="passForm">
+      <h2>口令</h2>
+      <p class="muted" id="passState" style="margin-bottom:10px"></p>
+      <div class="row"><input id="pass" type="text" minlength="6" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="新口令，至少 6 个字" style="flex:2"><button type="submit">保存</button></div>
+      <p class="msg" id="passMsg" role="status"></p>
+    </form>
+    <div class="card">
+      <h2>手机通知</h2>
+      <p class="muted">她留言或者换奖励时，你的手机会收到通知。在手机的 ntfy 里点 +，把下面这串填进 Topic。不要发给别人。</p>
+      <div class="topic" id="topic">…</div>
+      <div class="row"><button type="button" id="copyTopic">复制</button><button type="button" id="testNotify">发一条测试通知</button></div>
+      <p class="msg" id="notifyMsg" role="status"></p>
+    </div>
+    </section>
+  </div>
+</main>
+<script>
+// 这里只有公开密钥。没有登录的人打开这个页面，什么也看不到、改不了
+const URL_ = 'https://bxvxdnzyhyfwndyrbbbf.supabase.co';
+const KEY = 'sb_publishable_wqSVSlp0qPCzgdikdfFVnw_N8CxXDnL';
+const $ = (id) => document.getElementById(id);
+const SKEY = 'xiaowo-admin';
+let session = null;
+try { session = JSON.parse(localStorage.getItem(SKEY)); } catch {}
+let room = location.hostname.includes('github.io') ? 'live' : 'preview';
+let busy = false;
+let last = '';
+let tab = 'stars';
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const act = (text, fn) => { const b = el('button', 'small', text); b.type = 'button'; b.onclick = async () => { b.disabled = true; try { await fn(); } finally { b.disabled = false; } }; return b; };
+
+function keep(s) {
+  session = s && { access: s.access_token, refresh: s.refresh_token, until: Date.now() + (s.expires_in - 60) * 1000 };
+  try { if (session) localStorage.setItem(SKEY, JSON.stringify(session)); else localStorage.removeItem(SKEY); } catch {}
+  $('login').hidden = !!session;
+  $('app').hidden = !session;
+}
+async function auth(type, body) {
+  const r = await fetch(`${URL_}/auth/v1/token?grant_type=${type}`, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error_code || j.msg || 'auth'), { status: r.status });
+  keep(j);
+}
+let refreshing = null;
+async function token() {
+  if (Date.now() > session.until) {
+    refreshing = refreshing || auth('refresh_token', { refresh_token: session.refresh }).finally(() => { refreshing = null; });
+    try { await refreshing; } catch (e) { if (e.status >= 400 && e.status < 500 && e.status !== 429) { keep(null); $('loginMsg').textContent = '登录过期了，再登录一次'; } throw e; }
+  }
+  return session.access;
+}
+async function rpc(name, args) {
+  const t = await token();
+  const r = await fetch(`${URL_}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.message || 'rpc'), { status: r.status });
+  return j;
+}
+const time = (t) => new Date(t).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+const clock = () => new Date().toLocaleTimeString('zh-CN', { hour12: false });
+function draw(s) {
+  $('who').textContent = room === 'live' ? 'qq 现在有' : '预览版现在有';
+  $('balance').textContent = s.balance;
+  $('fresh').textContent = `${clock()} 更新 · 每 5 秒自动刷新`;
+  $('passState').textContent = s.has_pass ? '已经设好了。改了以后，她要重新输入一次。' : '还没设。设好以后告诉她，她在网站里输入一次就连上了。';
+  const sig = JSON.stringify(s.entries);
+  if (sig === last) return;
+  last = sig;
+  $('list').replaceChildren(...s.entries.map((e) => {
+    const row = document.createElement('div'); row.className = 'item';
+    const d = document.createElement('div'); d.textContent = e.why || '（没写原因）';
+    const m = document.createElement('small'); m.textContent = `${time(e.at)} · ${{ qq: '她在网站里', admin: '你加减的', fix: '自动' }[e.src]}`;
+    d.append(m);
+    const n = document.createElement('b'); n.textContent = (e.n > 0 ? '+' : '−') + Math.abs(e.n);
+    row.append(d, n); return row;
+  }));
+  if (!s.entries.length) $('list').textContent = '还没有记录';
+}
+function setRoom(r) {
+  room = r; last = ''; msgs = []; moreMsgs = false; replyTo = null; pending = null; editing = null;
+  drawReply(); resetReward(); $('msgs').textContent = ''; $('mine').textContent = ''; $('rewards').textContent = ''; $('older').hidden = true;
+  document.querySelectorAll('[data-room]').forEach((b) => b.classList.toggle('on', b.dataset.room === r));
+  $('balance').textContent = '…'; $('list').textContent = '';
+  refresh();
+}
+async function refresh() {
+  if (!session || busy || document.hidden) return;
+  const r = room;
+  try {
+    if (tab === 'board') { const p = await rpc('admin_board', { p_room: r, p_before: null }); if (r === room) mergeMsgs(p); return; }
+    if (tab === 'rewards') { const p = await rpc('admin_rewards', { p_room: r }); if (r === room) drawRewards(p); return; }
+    const s = await rpc('admin_state', { p_room: r }); if (r === room && !busy) draw(s);
+  }
+  catch (e) { if (session) $('fresh').textContent = e.message === 'not admin' ? '这个账号没有管理权限' : '暂时连不上，过几秒再试'; }
+}
+$('login').onsubmit = async (e) => {
+  e.preventDefault(); $('loginMsg').textContent = '';
+  const b = e.submitter; b.disabled = true;
+  try { await auth('password', { email: $('email').value.trim(), password: $('password').value }); $('password').value = ''; setRoom(room); }
+  catch (err) { $('loginMsg').textContent = err.status === 400 ? '邮箱或密码不对' : '没连上，等一下再试'; }
+  b.disabled = false;
+};
+$('logout').onclick = () => {
+  if (session) fetch(`${URL_}/auth/v1/logout?scope=local`, { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + session.access } }).catch(() => {});
+  keep(null);
+};
+const num = () => Math.max(1, Math.min(100, parseInt($('n').value, 10) || 1));
+$('minus').onclick = () => { $('n').value = Math.max(1, num() - 1); };
+$('plus').onclick = () => { $('n').value = Math.min(100, num() + 1); };
+$('addForm').onsubmit = async (e) => {
+  e.preventDefault(); if (busy) return;
+  const sign = Number(e.submitter?.value || 1); const n = num(); $('n').value = n;
+  const r = room; busy = true; $('addMsg').textContent = '正在发…';
+  try {
+    const before = Number($('balance').textContent) || 0;
+    const s = await rpc('admin_add', { p_room: r, p_n: sign * n, p_why: $('why').value });
+    $('why').value = '';
+    $('addMsg').textContent = sign > 0 ? `送出 ${n} 颗，现在一共 ${s.balance} 颗` : before === 0 && s.balance === 0 ? '她现在没有星星可以扣' : `扣好了，现在一共 ${s.balance} 颗`;
+    if (r === room) draw(s);
+  } catch { $('addMsg').textContent = '没成功，先看看上面的记录有没有这一笔，再试一次'; }
+  busy = false;
+};
+$('passForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const p = $('pass').value.trim();
+  if (p.length < 6) { $('passMsg').textContent = '至少 6 个字'; return; }
+  try { draw(await rpc('admin_set_pass', { p_room: room, p_pass: p })); $('pass').value = ''; $('passMsg').textContent = `保存好了（${room === 'live' ? '正式版' : '预览版'}）`; }
+  catch { $('passMsg').textContent = '没保存上，再试一次'; }
+};
+// —— 留言 ——
+let msgs = []; let moreMsgs = false; let replyTo = null; let pending = null; let sigMsgs = '';
+const NAME = { qq: 'qq', xmww: '我' };
+function mergeMsgs(p, older = false) {
+  const low = p.items.length ? p.items[p.items.length - 1].id : 0;
+  const keep = older ? msgs : msgs.filter((m) => p.more && m.id < low);
+  if (older || !keep.length) moreMsgs = p.more;
+  const had = new Set(p.items.map((m) => m.id));
+  msgs = [...keep.filter((m) => !had.has(m.id)), ...p.items].sort((a, b) => b.id - a.id);
+  const sig = JSON.stringify(msgs) + moreMsgs + room;
+  if (sig === sigMsgs && $('msgs').childNodes.length) return;
+  sigMsgs = sig;
+  $('msgs').replaceChildren(...msgs.map((m) => {
+    const row = el('div', 'msg-item');
+    const head = el('small', 'muted', `${NAME[m.who]} · ${time(m.at)}`);
+    row.append(head);
+    if (m.re) row.append(el('div', 're', `${NAME[m.re.who]}：${m.re.text}`));
+    const acts = el('div', 'acts');
+    acts.append(act('回复', () => { replyTo = m; drawReply(); $('postText').focus(); }), act('删除', async () => {
+      if (!confirm(`删掉这条留言吗？删了就找不回来了。\n\n${m.text.slice(0, 60)}`)) return;
+      const r = room;
+      try { const p2 = await rpc('admin_delete_message', { p_room: r, p_id: m.id }); if (r === room) { msgs = msgs.filter((x) => x.id !== m.id); mergeMsgs(p2); } } catch { alert('没删掉，再试一次'); }
+    }));
+    row.append(el('p', '', m.text), acts);
+    return row;
+  }));
+  if (!msgs.length) $('msgs').append(el('p', 'muted', '还没有留言'));
+  $('older').hidden = !moreMsgs;
+}
+function drawReply() {
+  $('replyTo').hidden = !replyTo;
+  $('replyTo').replaceChildren();
+  if (replyTo) $('replyTo').append(`回复 ${NAME[replyTo.who]}：${replyTo.text.slice(0, 40)} `, act('取消', () => { replyTo = null; drawReply(); }));
+}
+$('older').onclick = async () => { const r = room; try { const p = await rpc('admin_board', { p_room: r, p_before: msgs[msgs.length - 1].id }); if (r === room) mergeMsgs(p, true); } catch { $('postMsg').textContent = '没连上，再试一次'; } };
+$('postForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $('postText').value.trim(); if (!text) return;
+  const b = e.submitter || $('postForm').querySelector('.main'); const r = room; const re = replyTo ? replyTo.id : null;
+  if (!pending || pending.text !== text || pending.re !== re) pending = { id: crypto.randomUUID(), text, re };
+  b.disabled = true; $('postMsg').textContent = '正在贴…';
+  try {
+    const p = await rpc('admin_post', { p_room: r, p_id: pending.id, p_body: text, p_reply: re });
+    pending = null; $('postMsg').textContent = '贴好了';
+    if ($('postText').value.trim() === text) $('postText').value = '';
+    if (r === room) { replyTo = null; drawReply(); mergeMsgs(p); }
+  } catch { $('postMsg').textContent = '没贴上去，字还在，再点一次'; }
+  b.disabled = false;
+};
+$('export').onclick = async () => {
+  const r = room;
+  try {
+    const all = await rpc('admin_export', { p_room: r });
+    const text = all.map((m) => `${new Date(m.at).toLocaleString('zh-CN', { hour12: false })}  ${m.who}\n${m.re ? `（回复：${m.re}）\n` : ''}${m.text}\n`).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/plain;charset=utf-8' }));
+    a.download = `小窝留言${r === 'preview' ? '（预览版）' : ''}-${new Date().toLocaleDateString('sv')}.txt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    $('postMsg').textContent = `导出了 ${all.length} 条留言`;
+  } catch { $('postMsg').textContent = '没导出来，再试一次'; }
+};
+
+// —— 奖励 ——
+let editing = null; let sigRewards = '';
+function resetReward() { editing = null; $('rewardForm').reset(); $('rewardTitle').textContent = '上架新奖励'; $('rCancel').hidden = true; }
+function drawRewards(p) {
+  const sig = JSON.stringify(p) + room;
+  if (sig === sigRewards && $('rewards').childNodes.length) return;
+  sigRewards = sig;
+  $('mine').replaceChildren(...p.mine.map((m) => {
+    const row = el('div', 'item' + (m.done ? ' off' : ''));
+    const d = el('div', '', m.name); d.append(el('small', '', `${time(m.at)} · ⭐ ${m.price}${m.done ? ` · ${time(m.done)} 兑现` : ''}`));
+    row.append(d, act(m.done ? '改回没兑现' : '兑现了', () => save('admin_done', { p_id: m.id, p_done: !m.done })));
+    return row;
+  }));
+  if (!p.mine.length) $('mine').append(el('p', 'muted', '还没有换过'));
+  $('rewards').replaceChildren(...p.rewards.map((w) => {
+    const row = el('div', 'item' + (w.active ? '' : ' off'));
+    const d = el('div', '', `${w.name} · ⭐ ${w.price}`); d.append(el('small', '', (w.active ? '' : '已下架 ') + w.note));
+    const acts = el('span', 'acts'); acts.style.margin = 0;
+    acts.append(act('改', () => { editing = w; $('rName').value = w.name; $('rNote').value = w.note; $('rPrice').value = w.price; $('rewardTitle').textContent = `修改「${w.name}」`; $('rCancel').hidden = false; $('rName').focus(); }),
+      act(w.active ? '下架' : '上架', () => save('admin_save_reward', { p_id: w.id, p_name: w.name, p_note: w.note, p_price: w.price, p_active: !w.active })));
+    row.append(d, acts);
+    return row;
+  }));
+  if (!p.rewards.length) $('rewards').append(el('p', 'muted', '货架是空的，在上面加一个'));
+}
+async function save(fn, args) {
+  const r = room;
+  try { const p = await rpc(fn, { p_room: r, ...args }); if (r === room) drawRewards(p); $('rewardMsg').textContent = ''; return true; }
+  catch { $('rewardMsg').textContent = '没保存上，再试一次'; return false; }
+}
+$('rCancel').onclick = resetReward;
+$('rewardForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const price = Number($('rPrice').value.trim()); const name = $('rName').value.trim();
+  if (!name) { $('rewardMsg').textContent = '名字还没写'; return; }
+  if (!Number.isInteger(price) || price < 1 || price > 100000) { $('rewardMsg').textContent = '星星要填 1 到 100000 的整数'; return; }
+  const b = $('rewardForm').querySelector('.main'); b.disabled = true;
+  const done = editing;
+  if (await save('admin_save_reward', { p_id: done ? done.id : null, p_name: name, p_note: $('rNote').value, p_price: price, p_active: done ? done.active : true })) { resetReward(); $('rewardMsg').textContent = `保存好了（${room === 'live' ? '正式版' : '预览版'}）`; }
+  b.disabled = false;
+};
+
+// —— 通知 ——
+async function loadTopic(test) {
+  try { $('topic').textContent = await rpc('admin_notify', { p_test: test }); $('notifyMsg').textContent = test ? '发出去了，几秒内手机会响' : ''; }
+  catch { $('notifyMsg').textContent = '没连上，再试一次'; }
+}
+$('testNotify').onclick = () => loadTopic(true);
+$('copyTopic').onclick = async () => { try { await navigator.clipboard.writeText($('topic').textContent); $('notifyMsg').textContent = '复制好了'; } catch { $('notifyMsg').textContent = '复制不了，长按上面那串字选中'; } };
+
+function setTab(t) {
+  tab = t;
+  document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  for (const id of ['stars', 'board', 'rewards', 'set']) $('tab-' + id).hidden = id !== t;
+  if (t === 'set' && session) loadTopic(false);
+  refresh();
+}
+document.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
+document.querySelectorAll('[data-room]').forEach((b) => { b.onclick = () => setRoom(b.dataset.room); });
+setTab('stars');
+keepView();
+function keepView() { $('login').hidden = !!session; $('app').hidden = !session; if (session) setRoom(room); }
+setInterval(refresh, 5000);
+document.addEventListener('visibilitychange', refresh);
+</script>
+</body>
+</html>
