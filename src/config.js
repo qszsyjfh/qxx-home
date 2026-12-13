@@ -128,6 +128,9 @@ export const SHIBA_LINES = {
 // —— 小柴的状态 ——
 // 每 24 小时下降多少（满值 100）
 export const DECAY_PER_DAY = { fullness: 66.7, mood: 50, clean: 33.3, energy: 20 };
+// 每次玩要花多少精力：fetch 捡一次球 / toy 自己叼着玩具玩 / zoomies 疯跑一次
+// walk：出门彩蛋（walks.js 里写的）扣精力时打几折；0.33 = 只扣三分之一
+export const ENERGY = { fetch: 2, toy: 1, zoomies: 3, walk: 0.33 };
 // 好感度等级（达到多少点升到这一级）
 export const AFFECTION_LEVELS = [
   { at: 0, name: '有点认生' },
@@ -167,10 +170,11 @@ export const CLEAN = { muddy: 50, needBath: 20, mudWalk: 15, comb: 30, wipe: 20,
 // —— 物品 ——
 // kind：food 倒进碗里吃 / chew 趴在地毯上抱着啃 / toy 扔出去叼回来 / tool 梳子 / wipe 湿巾 / bath 洗澡券 / book 日记本
 // 吃的：fullness 加多少饱食，mood 加多少心情
+// pack：买一次给几份（不写就是 1 份）
 // taste 挑食（柴犬嘴很刁）：love 最爱（吃得特别香，心情 ×1.6）/ ok 正常 / meh 勉强吃两口（效果减半）/ no 闻一下就走开（剩在碗里，点碗可以混点别的或者扔掉）
 // 玩具：like 是小柴想不想追（0–1）
 export const ITEMS = {
-  kibble: { name: '狗粮', kind: 'food', unlimited: true, fullness: 25, mood: 3, taste: 'ok', bowl: 'kibble' },
+  kibble: { name: '狗粮', kind: 'food', pack: 5, fullness: 25, mood: 3, taste: 'ok', bowl: 'kibble' },
   can: { name: '鸡肉罐头', kind: 'food', fullness: 45, mood: 10, taste: 'ok', bowl: 'mash', color: '#e9b3a8' },
   beefCan: { name: '牛肉罐头', kind: 'food', fullness: 45, mood: 12, taste: 'love', bowl: 'mash', color: '#a8665a' },
   salmonCan: { name: '三文鱼罐头', kind: 'food', fullness: 45, mood: 10, taste: 'ok', bowl: 'mash', color: '#f0a07c' },
@@ -201,13 +205,14 @@ export const ITEMS = {
   diaryBook: { name: '日记本', kind: 'book' },
 };
 // 一开始就有的东西
-export const START_INVENTORY = { kibble: 1, can: 0, ball: 1, comb: 1, wipe: 0, bath: 0 };
+export const START_INVENTORY = { kibble: 5, can: 0, ball: 1, comb: 1, wipe: 0, bath: 0 };
 
 // —— 小柜子（商店）：从上到下就是货架上的顺序 ——
 // price 要几颗星星；desc 货架上的一句描述（你来写）
 // 想上架别的吃的：从上面的 ITEMS 里复制编号（比如 fdSalmon）加一行就行
 // 日记本、拖把、玩具买一个就够了，买过就从货架上消失
 export const SHOP = [
+  { id: 'kibble', price: 2, desc: '普通狗粮 一袋5份' },
   { id: 'can', price: 4, desc: '精选鸡胸肉慢炖 开罐即食 小鸡味十足' },
   { id: 'beefCan', price: 6, desc: '大块真牛肉 富含铁和锌 小狗的最爱' },
   { id: 'salmonCan', price: 6, desc: '深海三文鱼 养出亮亮的毛 邻居家小狗馋哭了' },

@@ -117,7 +117,7 @@ export function createHome(ctx) {
     // 顺序：吃的 → 磨牙 → 玩具 → 梳子 / 湿巾 / 洗澡券；罐头、湿巾、洗澡券用完了也留着（提醒去小柜子买）
     const ORDER = { food: 0, chew: 1, toy: 2, tool: 3, wipe: 4, bath: 5 };
     const ids = Object.keys(ITEMS)
-      .filter((id) => ITEMS[id].kind !== 'book' && id !== 'mop' && ((inv[id] ?? 0) > 0 || ['can', 'wipe', 'bath'].includes(id) || ITEMS[id].unlimited))
+      .filter((id) => ITEMS[id].kind !== 'book' && id !== 'mop' && ((inv[id] ?? 0) > 0 || ['kibble', 'can', 'wipe', 'bath'].includes(id)))
       .sort((x, y) => ORDER[ITEMS[x].kind] - ORDER[ITEMS[y].kind]);
     const sig = JSON.stringify([ids, ids.map((id) => inv[id]), selected, locked, note, ball.out, ball.kind]);
     if (sig === traySig && !force) return;
@@ -126,8 +126,8 @@ export function createHome(ctx) {
     for (const id of ids) {
       const tile = document.createElement('button');
       tile.type = 'button';
-      const n = ITEMS[id].unlimited ? null : inv[id] ?? 0;
-      const counted = ['food', 'chew', 'wipe', 'bath'].includes(ITEMS[id].kind) && n !== null;
+      const n = inv[id] ?? 0;
+      const counted = ['food', 'chew', 'wipe', 'bath'].includes(ITEMS[id].kind);
       tile.className = 'tile' + (n === 0 ? ' empty' : '') + (selected === id || (ball.out && ball.kind === id) ? ' on' : '');
       tile.innerHTML = `${iconOf(id)}<span>${ITEMS[id].name}${counted ? ' ×' + n : ''}</span>`;
       tile.onclick = () => useItem(id, n);
@@ -140,7 +140,6 @@ export function createHome(ctx) {
     const item = ITEMS[id];
     if (dog.nightLocked || dog.away) return toast(trayNote.textContent);
     const use1 = (d = -1) => {
-      if (item.unlimited) return;
       const inv = { ...pet.get().inventory };
       inv[id] = Math.max(0, (inv[id] ?? 0) + d);
       pet.set({ inventory: inv });
@@ -288,7 +287,7 @@ export function createHome(ctx) {
 
   // —— 小球：先放到门口，按住球往外甩 ——
   // out：球拿出来了（不在狗屋里）；ready：躺在地上，可以直接按住甩出去
-  const ball = { obj: null, kind: 'ball', pos: new THREE.Vector3(), vel: new THREE.Vector3(), active: false, still: 0, ready: false, out: false, chasing: false, touched: 0 };
+  const ball = { obj: null, kind: 'ball', pos: new THREE.Vector3(), vel: new THREE.Vector3(), active: false, still: 0, ready: false, out: false, chasing: false, touched: 0, turn: 0, follow: false };
   // 小鸡、小熊的模型（买了才有）；小柴自己叼着玩的时候记在 toyBusy 里
   const toyMeshes = {};
   const toyMesh = (id) => (toyMeshes[id] = toyMeshes[id] || makeToy(id));
@@ -387,7 +386,7 @@ export function createHome(ctx) {
       dirZ = cz / cl;
       sp = 1.6;
     }
-    sp = Math.min(sp, 6);
+    sp = Math.min(sp, 4.4);
     ball.vel.set(dirX * sp, 1.4 + sp * 0.35, dirZ * sp);
     ball.pos.y = 0.15;
     ball.ready = false;
@@ -397,15 +396,35 @@ export function createHome(ctx) {
     // 一扔出去小柴就跟着跑（不想玩的话马上扭头）
     ball.chasing = true;
     if (ball.kind === 'chick') squeak();
-    getDog().chaseBall(ball.obj, ball.kind, () => ball.active).then((ok) => {
+    const turn = ++ball.turn;
+    ball.follow = true;
+    getDog().chaseBall(ball.obj, ball.kind, {
+      flying: () => ball.active,
+      speed: () => (ball.nudge ? 0.7 : Math.hypot(ball.vel.x, ball.vel.z)),
+      stop() { ball.active = false; ball.nudge = null; ball.vel.set(0, 0, 0); },
+      dropped() { ball.chasing = false; ballLanded(); lookHome(); }, // 放到地上了，马上就能再扔
+    }).then((ok) => {
+      if (turn !== ball.turn) return; // 已经又扔了一次
       ball.chasing = false;
-      if (ok) ballLanded(); // 叼回来放在脚边
-      else if (!ball.active) ballLanded();
+      if (!ok) { lookHome(); if (!ball.active) ballLanded(); }
     });
+  }
+  // 镜头跟着球和小柴走，捡回来再转回家门口；手动拖过画面就不跟了
+  function lookHome() {
+    if (open && ball.follow) focusOn(getDog().houseView(), 3.2, 0.12);
+    ball.follow = false;
+  }
+  function followBall() {
+    if (!open || !ball.follow || !ball.chasing) return;
+    const d = getDog().object.position;
+    const mid = d.clone().lerp(ball.obj.position, 0.5);
+    mid.y = 0.25;
+    const apart = Math.hypot(d.x - ball.obj.position.x, d.z - ball.obj.position.z);
+    focusOn(mid, THREE.MathUtils.clamp(3.4 - apart * 0.6, 2, 3), 0.08);
   }
   // 球停得太贴墙 / 家具：轻轻滚出来一点，给小柴留站的地方
   function roomyPoint(x, z) {
-    const M = 0.25;
+    const M = 0.07;
     x = THREE.MathUtils.clamp(x, -ROOM.hx + M, ROOM.hx - M);
     z = THREE.MathUtils.clamp(z, -ROOM.hz + M, ROOM.hz - M);
     for (const [x1, z1, x2, z2] of BLOCKS) {
@@ -417,7 +436,7 @@ export function createHome(ctx) {
     }
     // 球旁边一圈得有小柴能站的地方；没有的话（夹在两个家具中间）就滚到最近的空地
     const reachable = (px, pz) => Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8)
-      .some((a) => isFree(px + Math.sin(a) * 0.36, pz + Math.cos(a) * 0.36));
+      .some((a) => isFree(px + Math.sin(a) * 0.31, pz + Math.cos(a) * 0.31));
     if (!reachable(x, z)) [x, z] = freeFloorPoint(x, z);
     return [x, z];
   }
@@ -452,20 +471,20 @@ export function createHome(ctx) {
     }
     const hx = ROOM.hx - R;
     const hz = ROOM.hz - R;
-    if (pos.x < -hx) { pos.x = -hx; vel.x = Math.abs(vel.x) * 0.7; }
-    if (pos.x > hx) { pos.x = hx; vel.x = -Math.abs(vel.x) * 0.7; }
-    if (pos.z < -hz) { pos.z = -hz; vel.z = Math.abs(vel.z) * 0.7; }
-    if (pos.z > hz) { pos.z = hz; vel.z = -Math.abs(vel.z) * 0.7; }
+    if (pos.x < -hx) { pos.x = -hx; vel.x = Math.abs(vel.x) * 0.45; }
+    if (pos.x > hx) { pos.x = hx; vel.x = -Math.abs(vel.x) * 0.45; }
+    if (pos.z < -hz) { pos.z = -hz; vel.z = Math.abs(vel.z) * 0.45; }
+    if (pos.z > hz) { pos.z = hz; vel.z = -Math.abs(vel.z) * 0.45; }
     // 家具对球来说是一整面墙（不管飞多高），所以球永远停在小柴够得着的地上
     {
       for (const [x1, z1, x2, z2] of BLOCKS) {
         if (pos.x > x1 && pos.x < x2 && pos.z > z1 && pos.z < z2) {
           const d = [pos.x - x1, x2 - pos.x, pos.z - z1, z2 - pos.z];
           const m = Math.min(...d);
-          if (m === d[0]) { pos.x = x1; vel.x = -Math.abs(vel.x) * 0.6; }
-          else if (m === d[1]) { pos.x = x2; vel.x = Math.abs(vel.x) * 0.6; }
-          else if (m === d[2]) { pos.z = z1; vel.z = -Math.abs(vel.z) * 0.6; }
-          else { pos.z = z2; vel.z = Math.abs(vel.z) * 0.6; }
+          if (m === d[0]) { pos.x = x1; vel.x = -Math.abs(vel.x) * 0.45; }
+          else if (m === d[1]) { pos.x = x2; vel.x = Math.abs(vel.x) * 0.45; }
+          else if (m === d[2]) { pos.z = z1; vel.z = -Math.abs(vel.z) * 0.45; }
+          else { pos.z = z2; vel.z = Math.abs(vel.z) * 0.45; }
         }
       }
     }
@@ -513,7 +532,7 @@ export function createHome(ctx) {
       if (!getDog()?.printCount) return toast('地板很干净，不用拖');
       setSelected('mop');
     },
-    use: (id) => useItem(id, ITEMS[id].unlimited ? null : pet.get().inventory[id] ?? 0),
+    use: (id) => useItem(id, pet.get().inventory[id] ?? 0),
     get ball() { return ball; },
     // 小柴自己叼着玩：挑一个买过、现在没被拿出去的毛绒玩具
     toys: {
@@ -552,6 +571,7 @@ export function createHome(ctx) {
         flick = { samples: [{ x: e.clientX, y: e.clientY, t: performance.now() }] };
         return true;
       }
+      ball.follow = false;
       if (grooming_() || selected === 'mop') {
         combEl.hidden = false;
         combEl.style.left = e.clientX + 'px';
@@ -628,6 +648,7 @@ export function createHome(ctx) {
     },
     update(dt) {
       stepBall(dt);
+      followBall();
       if (ball.ready && !flick && performance.now() - ball.touched > 30000) putBallAway();
       board.visible = isUnlocked();
     },

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildRoom } from './room.js';
 import { loadDog } from './dog.js';
-import { SHIBA_LINES, duckLines, RELEASE, DOG_NAME, STARS_ENABLED, NIGHT, ZOOMIES, OUTINGS, CLEAN, STARS } from './config.js';
+import { SHIBA_LINES, duckLines, RELEASE, DOG_NAME, STARS_ENABLED, NIGHT, ZOOMIES, OUTINGS, CLEAN, STARS, ENERGY } from './config.js';
 import * as pet from './pet.js';
 import * as outings from './outings.js';
 import { PLAIN_WALK, WALK_BASE, EVENTS } from './walks.js';
@@ -437,6 +437,7 @@ function zoomTick() {
 let awayUntil = 0;
 function applyWalk(ev) {
   const eff = ev ? { ...ev.effect } : { ...PLAIN_WALK };
+  if (ev && eff.energy < 0) eff.energy = Math.round(eff.energy * ENERGY.walk);
   if (ev) for (const [k, v] of Object.entries(WALK_BASE)) eff[k] = (eff[k] || 0) + v;
   quietDelta = true;
   let real = {};

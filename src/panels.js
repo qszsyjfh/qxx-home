@@ -167,7 +167,7 @@ export function createPanels({ openSheet, toast, onDiaryBought, onBowl, useFood,
           toast('日记本放在书桌上啦，点一下就能翻开');
         } else {
           const inv = { ...pet.get().inventory };
-          inv[id] = (inv[id] ?? 0) + 1;
+          inv[id] = (inv[id] ?? 0) + (it.pack || 1);
           pet.set({ inventory: inv });
           if (id === 'mop') { onDiaryBought?.(); toast('拖把靠在小柜子旁边啦，点一下就能拖地', 3600); }
           else toast(`买好啦，${it.name}放进${DOG_NAME}的物品栏了`);
@@ -329,13 +329,13 @@ export function createPanels({ openSheet, toast, onDiaryBought, onBowl, useFood,
     const list = el('div', 'shop-list');
     for (const [id, it] of Object.entries(ITEMS)) {
       const n = s.inventory[id] ?? 0;
-      if (it.kind !== 'food' || it.taste === 'no' || (!it.unlimited && n < 1)) continue;
+      if (it.kind !== 'food' || it.taste === 'no' || n < 1) continue;
       const row = el('div', 'shop-item');
       const icon = el('div', 'shop-icon');
       icon.innerHTML = iconOf(id);
       const info = el('div', 'shop-info');
       info.appendChild(el('b', '', it.name));
-      if (!it.unlimited) info.appendChild(el('span', 'shop-have', `还有 ${n} 个`));
+      info.appendChild(el('span', 'shop-have', `还有 ${n} 个`));
       const b = el('button', 'shop-buy', '混进去');
       b.type = 'button';
       b.onclick = () => { close(); useFood(id); };

@@ -9,7 +9,7 @@ import { loadAsset, loadImageBitmap } from './assets.js';
 import { makeBone, SURFACE, HOUSE, LAYOUT, ROOM, houseDoor } from './room.js';
 import { addFur } from './fur.js';
 import { addMud, mudUniforms, createPrints } from './dirt.js';
-import { SHIBA_LINES, ALOOF_BELOW, CHARMED_MINUTES, ITEMS, CLEAN } from './config.js';
+import { SHIBA_LINES, ALOOF_BELOW, CHARMED_MINUTES, ITEMS, CLEAN, ENERGY } from './config.js';
 import * as pet from './pet.js';
 
 const SCALE = 2.0;
@@ -109,10 +109,70 @@ function planPath(a, b) {
 }
 
 // 这个位置小狗能不能站（不在家具里，离墙有距离）
-const PAD_BLOCKS = () => BLOCKS.map(([x1, z1, x2, z2]) => [x1 - 0.1, z1 - 0.1, x2 + 0.1, z2 + 0.1]);
+const PAD_BLOCKS = BLOCKS.map(([x1, z1, x2, z2]) => [x1 - 0.1, z1 - 0.1, x2 + 0.1, z2 + 0.1]);
 export function isFree(x, z) {
   if (Math.abs(x) > ROOM.hx - 0.3 || Math.abs(z) > ROOM.hz - 0.25) return false;
-  return !PAD_BLOCKS().some((b) => inRect(x, z, b));
+  return !PAD_BLOCKS.some((b) => inRect(x, z, b));
+}
+
+// 找一条不穿过家具的路：10 厘米一格往外找，再把弯弯绕绕的拉直
+const CELL = 0.1;
+function clearLine(a, b) {
+  const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.05);
+  for (let i = 1; i < n; i++) if (!isFree(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)) return false;
+  return true;
+}
+function findPath(a, b) {
+  if (clearLine(a, b)) return [b];
+  const NX = Math.round((ROOM.hx * 2) / CELL) + 1;
+  const NZ = Math.round((ROOM.hz * 2) / CELL) + 1;
+  const at = (i) => ({ x: (i % NX) * CELL - ROOM.hx, z: Math.floor(i / NX) * CELL - ROOM.hz });
+  const near = (p) => { // 离这个点最近的空格子
+    let best = -1;
+    let bd = Infinity;
+    for (let i = 0; i < NX * NZ; i++) {
+      const c = at(i);
+      const d = Math.hypot(c.x - p.x, c.z - p.z);
+      if (d < bd && isFree(c.x, c.z)) { bd = d; best = i; }
+    }
+    return best;
+  };
+  const goal = near(a); // 从终点往回找，回溯出来就是正着的顺序
+  const start = near(b);
+  const cost = new Map([[start, 0]]);
+  const prev = new Map();
+  const open = [start];
+  while (open.length) {
+    let k = 0;
+    for (let i = 1; i < open.length; i++) if (cost.get(open[i]) < cost.get(open[k])) k = i;
+    const cur = open.splice(k, 1)[0];
+    if (cur === goal) break;
+    const cx = cur % NX;
+    const cz = Math.floor(cur / NX);
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      if (cx + dx < 0 || cx + dx >= NX || cz + dz < 0 || cz + dz >= NZ) continue;
+      const n = cur + dx + dz * NX;
+      const c = at(n);
+      if (!isFree(c.x, c.z)) continue;
+      const g = cost.get(cur) + Math.hypot(dx, dz);
+      if (g >= (cost.get(n) ?? Infinity)) continue;
+      if (!cost.has(n)) open.push(n);
+      cost.set(n, g);
+      prev.set(n, cur);
+    }
+  }
+  if (!prev.has(goal)) return planPath(a, b);
+  const pts = [];
+  for (let i = goal; i !== undefined; i = prev.get(i)) pts.push(at(i));
+  pts.push(b);
+  const out = [];
+  let from = a;
+  for (let i = 0; i < pts.length; i++) {
+    if (i + 1 < pts.length && clearLine(from, pts[i + 1])) continue;
+    out.push(pts[i]);
+    from = pts[i];
+  }
+  return out;
 }
 
 // 松手的地方如果在家具里面，就挪到最近的空地
@@ -170,8 +230,9 @@ export async function loadDog(scene, room, hooks = {}) {
   addMud(material);
   addMud(fur.material);
   const prints = createPrints(scene);
-  let headBone;
-  root.traverse((o) => { if (o.isBone && o.name === 'head') headBone = o; });
+  let noseBone;
+  let tongueBone;
+  root.traverse((o) => { if (o.isBone && o.name === 'nose') noseBone = o; if (o.isBone && o.name === 'tongue_4') tongueBone = o; });
 
   const holder = new THREE.Group();
   holder.add(root);
@@ -187,6 +248,8 @@ export async function loadDog(scene, room, hooks = {}) {
   bone.visible = false;
   scene.add(bone);
 
+  // 等一会儿；中途被拎起来就不再往下做
+  const rest = (ms) => new Promise((resolve) => { const mine = gen; setTimeout(() => { if (mine === gen) resolve(); }, ms); });
   const say = (key, opts) => hooks.say?.(typeof key === 'string' && SHIBA_LINES[key] ? pick(SHIBA_LINES[key]) : key, opts);
   const effect = (delta, source) => { const up = pet.change(delta, source); if (up) hooks.levelUp?.(up); };
 
@@ -203,9 +266,12 @@ export async function loadDog(scene, room, hooks = {}) {
   let mover = null;
   let carryingBall = null;
   const carryFrom = new THREE.Vector3();
+  let carryDrop = 0; // 叼着时比嘴再低一点
   let carryT = 1; // 叼起来的那一下：球从地上平滑地移到嘴里
   let pokes = [];
   let dragging = false;
+  let gen = 0; // 每次被拎起来加一：之前没做完的动作全部作废
+  let onCut = null;
   let groomStrokes = 0;
 
   function play(name, { once = false, fade = 0.3, timeScale = 1 } = {}) {
@@ -224,21 +290,22 @@ export async function loadDog(scene, room, hooks = {}) {
     return action;
   }
 
-  function playOnce(name) {
+  function playOnce(name, opts = {}) {
     return new Promise((resolve) => {
-      const action = play(name, { once: true });
+      const action = play(name, { once: true, ...opts });
       if (!action) return resolve();
+      const mine = gen;
       const done = (e) => {
         if (e.action !== action) return;
         mixer.removeEventListener('finished', done);
-        resolve();
+        if (mine === gen) resolve();
       };
       mixer.addEventListener('finished', done);
     });
   }
 
-  async function playSeq(names = []) {
-    for (const n of names) await playOnce(n);
+  async function playSeq(names = [], opts) {
+    for (const n of names) await playOnce(n, opts);
   }
 
   // 按当前动作算出“身体最低点低于脚底多少”，把小狗抬起这么多，避免陷进地面/床面
@@ -289,7 +356,7 @@ export async function loadDog(scene, room, hooks = {}) {
         const want = Math.atan2(dx, dz);
         const turn = angleTo(holder.rotation.y, want);
         holder.rotation.y += THREE.MathUtils.clamp(turn, -TURN_SPEED * dt, TURN_SPEED * dt);
-        const step = Math.min(dist, speed * dt * (Math.abs(turn) > 1.2 ? 0.3 : 1));
+        const step = Math.min(dist, speed * dt * (Math.abs(turn) > 0.5 && dist > 0.1 ? 0.12 : 1)); // 先转身再走，不横着滑
         if (dist > 1e-3) {
           holder.position.x += (dx / dist) * step;
           holder.position.z += (dz / dist) * step;
@@ -297,6 +364,51 @@ export async function loadDog(scene, room, hooks = {}) {
         if (dist < 0.02) { mover = null; resolve(); }
       };
     });
+  }
+
+  // 跑步：总是朝着身体的方向跑，拐弯会减速，快到了会慢下来；按速度换跑 / 小跑 / 走的动作
+  // route(dt) 每帧给出要走的几个点，返回 null 就停
+  const GAITS = { Walk_F_IP: 0.45, Trot_F_IP: 1.05, Run_F_IP: 2.3 };
+  function drive(route, { max = 2.3 } = {}) {
+    return new Promise((resolve) => {
+      let v = 0;
+      let gait = null;
+      let held = 1; // 一个动作至少保持一小会儿，不来回跳
+      const setGait = (name) => { if (gait !== name && held > 0.25) { gait = name; held = 0; play(name, { fade: 0.18 }); } };
+      mover = (dt) => {
+        held += dt;
+        const path = route(dt);
+        if (!path) { mover = null; resolve(); return; }
+        const { position: p } = holder;
+        while (path.length > 1 && Math.hypot(path[0].x - p.x, path[0].z - p.z) < 0.15) path.shift();
+        const dx = path[0].x - p.x;
+        const dz = path[0].z - p.z;
+        const dist = Math.hypot(dx, dz);
+        let left = dist;
+        for (let i = 1; i < path.length; i++) left += Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z);
+        const turn = dist > 0.03 ? angleTo(holder.rotation.y, Math.atan2(dx, dz)) : 0;
+        const rot = THREE.MathUtils.clamp(turn * Math.min(1, dt * 12), -6.5 * dt, 6.5 * dt);
+        holder.rotation.y += rot;
+        const ahead = Math.cos(turn);
+        const want = dist < 0.015 && path.length === 1 ? 0 : Math.min(max, Math.sqrt(5 * left) + 0.04) * (ahead > 0.6 ? ahead * ahead : 0);
+        v += THREE.MathUtils.clamp(want - v, -10 * dt, 6 * dt);
+        const step = Math.min(dist, v * dt);
+        if (dist < 0.12 && ahead > 0.6) { p.x += (dx / (dist || 1)) * step; p.z += (dz / (dist || 1)) * step; } else {
+          p.x += Math.sin(holder.rotation.y) * step;
+          p.z += Math.cos(holder.rotation.y) * step;
+        }
+        if (v > (gait === 'Run_F_IP' ? 1.2 : 1.5)) setGait('Run_F_IP');
+        else if (v > (gait === 'Trot_F_IP' ? 0.4 : 0.55)) setGait('Trot_F_IP');
+        else if (v > 0.06 || Math.abs(turn) > 0.15) setGait('Walk_F_IP');
+        else setGait('Idle_1');
+        if (GAITS[gait]) current.timeScale = THREE.MathUtils.clamp(v / GAITS[gait], 0.7, 1.5);
+      };
+    });
+  }
+  // 绕开家具跑到一个点
+  function runTo(x, z, opts) {
+    const path = findPath(holder.position, { x, z });
+    return drive(() => (path.length === 1 && Math.hypot(x - holder.position.x, z - holder.position.z) < 0.02 ? null : path), opts);
   }
 
   // 倒退几步（退进小房子门洞）
@@ -381,11 +493,20 @@ export async function loadDog(scene, room, hooks = {}) {
   async function waitIdle() {
     while (busy) await sleep(100);
   }
+  // 做到一半被拎起来：后面的都不做了（返回 false）
   async function act(fn) {
-    if (dragging) return;
+    if (dragging) return false;
     await waitIdle();
+    if (dragging) return false;
+    const mine = gen;
     busy = true;
-    try { await fn(); } finally { busy = false; }
+    const cut = new Promise((resolve) => { onCut = () => resolve(false); });
+    try { return await Promise.race([fn().then(() => true), cut]); } finally { if (mine === gen) busy = false; }
+  }
+
+  // 必须做完的事（回窝睡觉、出门）：中途被拎起来，放下以后接着做
+  async function mustAct(fn) {
+    while (!(await act(fn))) while (dragging || busy) await sleep(100);
   }
 
   // —— 戳 ——
@@ -490,6 +611,9 @@ export async function loadDog(scene, room, hooks = {}) {
     dragging = true;
     busy = true;
     mover = null;
+    gen++;
+    onCut?.();
+    letGo?.();
     bone.visible = false;
     pet.setSleeping(false);
     carryTarget = 0.35;
@@ -560,7 +684,7 @@ export async function loadDog(scene, room, hooks = {}) {
         await playSeq(spot.exit);
         await playSeq(['Lie_start']);
         play('Lie_loop_1');
-        await sleep(1800);
+        await rest(1800);
         say('giveIn');
         await playOnce('Lie_end');
         spot = { ...spot, exit: [] };
@@ -577,12 +701,13 @@ export async function loadDog(scene, room, hooks = {}) {
   async function feed(id, mix = null) {
     const it = ITEMS[id] || ITEMS.kibble;
     let result = 'ate';
-    await act(async () => {
+    let eaten = false;
+    const ate = await act(async () => {
       room.bowlFood.visible = true;
       const wasAloof = aloof();
       await travelTo({ ...byId('food'), enter: ['EatDrink_start'], loop: 'Eat_loop' });
       if (it.taste === 'no') {
-        await sleep(900);
+        await rest(900);
         say('noFood');
         await playOnce('EatDrink_end');
         result = 'refused';
@@ -593,15 +718,20 @@ export async function loadDog(scene, room, hooks = {}) {
       const left = ITEMS[mix];
       const picked = !!left && (id === 'kibble' || Math.random() >= (MIX_OK[it.taste] ?? 0.5));
       say(picked ? 'pickOut' : it.taste === 'love' ? 'loveFood' : it.taste === 'meh' ? 'mehFood' : 'eat');
-      await sleep(it.taste === 'meh' ? 2000 : 3800);
+      await rest(it.taste === 'meh' ? 2000 : 3800);
       if (picked) { result = 'picked'; hooks.showBowl?.(mix); } else room.bowlFood.visible = false;
       const k = TASTE[it.taste] ?? 1;
+      eaten = true;
       effect({ fullness: Math.round((it.fullness ?? 25) * (it.taste === 'meh' ? 0.5 : 1)) + (left && !picked ? left.fullness : 0), mood: Math.round((it.mood ?? 3) * k), affection: it.taste === 'love' ? 3 : it.taste === 'meh' ? 1 : 2 }, 'feed');
       pet.set({ charmedUntil: Date.now() + CHARMED_MINUTES * 60000 });
       if (wasAloof) say('charmed');
       await travelTo(HOUSE_SIT);
       if (it.taste === 'love') { await playSeq(spot.exit); await playOnce('Jump_Inplace_Full'); await settle(); }
     });
+    if (!ate && !eaten && it.taste !== 'no') { // 吃到一半被抱走：也算吃过了
+      room.bowlFood.visible = false;
+      effect({ fullness: it.fullness ?? 25 }, 'feed');
+    }
     return result;
   }
 
@@ -617,10 +747,10 @@ export async function loadDog(scene, room, hooks = {}) {
       scene.add(mesh);
       say('chew');
       for (let i = 0; i < 3; i++) {
-        await sleep(1600);
+        await rest(1600);
         mesh.rotation.y += (Math.random() - 0.5) * 0.4;
       }
-      await sleep(1500);
+      await rest(1500);
       scene.remove(mesh);
       effect({ fullness: it.fullness ?? 5, mood: Math.round((it.mood ?? 8) * (TASTE[it.taste] ?? 1)), affection: 2 }, 'feed');
       pet.set({ charmedUntil: Date.now() + CHARMED_MINUTES * 60000 });
@@ -644,31 +774,26 @@ export async function loadDog(scene, room, hooks = {}) {
       }
       pet.setSleeping(false);
       // 从家门口叼起来
-      for (const p of planPath(holder.position, { x: doorMat.x, z: doorMat.z })) await trotTo(p.x, p.z);
+      await runTo(doorMat.x, doorMat.z, { max: 1.1 });
       const fwd0 = new THREE.Vector3(Math.sin(holder.rotation.y), 0, Math.cos(holder.rotation.y));
       t.mesh.position.set(holder.position.x + fwd0.x * REACH, 0, holder.position.z + fwd0.z * REACH);
       scene.add(t.mesh);
-      await playOnce('EatDrink_start');
-      carryingBall = t.mesh;
-      carryFrom.copy(t.mesh.position);
-      carryT = 0;
-      if (t.id === 'chick') hooks.squeak?.();
-      await playOnce('EatDrink_end');
+      await biteToy(t.mesh, t.id);
       say('toyCarry');
       for (let i = 0; i < 3 + Math.floor(Math.random() * 3); i++) {
         const [x, z] = freeFloorPoint(-2.2 + Math.random() * 4.4, -1.0 + Math.random() * 2.5);
-        for (const p of planPath(holder.position, { x, z })) await trotTo(p.x, p.z, { speed: 0.6, clip: 'Walk_F_IP' });
+        await runTo(x, z, { max: 0.8 });
         if (t.id === 'chick' && Math.random() < 0.5) hooks.squeak?.();
       }
       if (t.id === 'bear') {
         say('hugToy');
         await playSeq(POSE.lie.enter);
         play(POSE.lie.loop);
-        await sleep(5000);
+        await rest(5000);
         await playSeq(POSE.lie.exit);
       }
-      effect({ mood: 6, energy: -4 }, null);
-      for (const p of planPath(holder.position, { x: doorMat.x, z: doorMat.z })) await trotTo(p.x, p.z);
+      effect({ mood: 6, energy: -ENERGY.toy }, null);
+      await runTo(doorMat.x, doorMat.z, { max: 1.1 });
       await turnTo(HOUSE_SIT.face);
       carryingBall = null;
       scene.remove(t.mesh);
@@ -679,67 +804,80 @@ export async function loadDog(scene, room, hooks = {}) {
     return true;
   }
 
-  // 小球停下以后：喜欢就跑去叼回来（偶尔不还）；不感兴趣或在闹脾气就不理
-  // 一扔出去就跟着球跑，球弹到哪追到哪；球停下后叼起来
-  function chaseRun(ball, isFlying) {
-    // 球还在飞：跟着跑，但保持一小段距离；每 0.3 秒才换一次目标，不会来回扑
-    return new Promise((resolve) => {
-      play('Run_F_IP', { fade: 0.2 });
-      const t0 = performance.now();
-      let target = null;
-      let retarget = 0;
-      mover = (dt) => {
-        if (!isFlying() || performance.now() - t0 > 12000) { mover = null; resolve(); return; }
-        retarget -= dt;
-        if (!target || retarget <= 0) {
-          retarget = 0.3;
-          const bx = ball.position.x;
-          const bz = ball.position.z;
-          const dx = bx - holder.position.x;
-          const dz = bz - holder.position.z;
-          const d = Math.hypot(dx, dz) || 1;
-          const [sx, sz] = freeFloorPoint(bx - (dx / d) * 0.6, bz - (dz / d) * 0.6);
-          target = planPath(holder.position, { x: sx, z: sz })[0];
-        }
-        const dx = target.x - holder.position.x;
-        const dz = target.z - holder.position.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist < 0.06) return; // 已经跟到了，等球停
-        const turn = angleTo(holder.rotation.y, Math.atan2(dx, dz));
-        holder.rotation.y += THREE.MathUtils.clamp(turn, -TURN_SPEED * 1.6 * dt, TURN_SPEED * 1.6 * dt);
-        const step = Math.min(dist, 2.1 * dt * (Math.abs(turn) > 1.4 ? 0.35 : 1));
-        holder.position.x += (dx / dist) * step;
-        holder.position.z += (dz / dist) * step;
-      };
-    });
+  // —— 捡球 ——
+  const REACH = 0.31; // 低头时嘴巴离身体中心的距离
+  // 低头，用嘴叼起来，再抬头
+  async function biteToy(mesh, toy) {
+    await playOnce('EatDrink_start', { timeScale: 1.5, fade: 0.15 });
+    play('Eat_loop', { fade: 0.12 });
+    await pause(0.14);
+    carryingBall = mesh;
+    carryDrop = toy === 'ball' ? 0.008 : 0.05;
+    carryFrom.copy(mesh.position);
+    carryT = 0;
+    if (toy === 'chick') hooks.squeak?.();
+    await pause(0.14);
+    await playOnce('EatDrink_end', { timeScale: 1.4, fade: 0.15 });
   }
-  // 球停下以后：在球旁边挑一个固定的叼球位置（先挑自己这一侧，被挡住就绕着球找空位）
-  const REACH = 0.3; // 低头时嘴巴离身体中心的距离
-  function pickupSpot(ball) {
-    const bx = ball.position.x;
-    const bz = ball.position.z;
+  // 站着等一小会儿（跟着画面走，不用计时器）
+  function pause(sec) {
+    return new Promise((resolve) => { mover = (dt) => { sec -= dt; if (sec <= 0) { mover = null; resolve(); } }; });
+  }
+  // 在球旁边挑一个叼球的位置（先挑自己这一侧，被挡住就绕着球找空位）
+  function pickupSpot(bx, bz, reach = REACH) {
     const prefer = Math.atan2(holder.position.x - bx, holder.position.z - bz);
     for (let i = 0; i < 16; i++) {
       const k = i === 0 ? 0 : Math.ceil(i / 2) * (i % 2 ? 1 : -1);
       const ang = prefer + (k * Math.PI) / 8;
-      const x = bx + Math.sin(ang) * REACH;
-      const z = bz + Math.cos(ang) * REACH;
-      // 再往后一点的“助跑点”也要能站：最后一段直直地走向球，不用原地转身
-      const ax = bx + Math.sin(ang) * (REACH + 0.3);
-      const az = bz + Math.cos(ang) * (REACH + 0.3);
-      if (isFree(x, z)) return { x, z, ax: isFree(ax, az) ? ax : null, az };
+      const x = bx + Math.sin(ang) * reach;
+      const z = bz + Math.cos(ang) * reach;
+      if (isFree(x, z)) return { x, z };
     }
     const [x, z] = freeFloorPoint(bx, bz);
     return { x, z };
   }
-  async function chaseBall(ball, toy = 'ball', isFlying = () => false) {
+  // 跟着球跑：球快的时候追在后面，慢下来就凑上去，嘴巴够得着了就停
+  function chaseRun(ball, state) {
+    let path = null;
+    let wait = 0;
+    let total = 0;
+    return drive((dt) => {
+      const { x, z } = holder.position;
+      const b = ball.position;
+      const speed = state.flying() ? state.speed() : 0;
+      const slow = speed < 0.7 && b.y < 0.09;
+      total += dt;
+      const yaw = holder.rotation.y;
+      const mouth = Math.hypot(x + Math.sin(yaw) * REACH - b.x, z + Math.cos(yaw) * REACH - b.z);
+      if (slow && mouth < 0.07) return null;
+      if (speed === 0 && path && Math.hypot(path[path.length - 1].x - x, path[path.length - 1].z - z) < 0.03) return null;
+      if (total > 12) return null;
+      wait -= dt;
+      if (!path || wait <= 0) {
+        wait = 0.12;
+        path = findPath(holder.position, pickupSpot(b.x, b.z, slow ? REACH : REACH + 0.3));
+      }
+      return path;
+    });
+  }
+  // 一扔出去就追；喜欢就叼回家门口放下（偶尔先抱着玩一会儿）；不感兴趣或在闹脾气就不理
+  // state：{ flying(), speed(), stop(), dropped() } 由小窝那边提供
+  let letGo = null; // 追球、叼球的时候被拎起来：球掉在原地
+  let nextThrow = 0; // 还没放好球就又扔了一次：不用先坐下
+  async function chaseBall(ball, toy, state) {
     const like = ITEMS[toy]?.like ?? 0.5;
     if (aloof() || Math.random() > like) {
       say(aloof() ? 'aloof' : 'notInterested');
       return false;
     }
-    await act(async () => {
-      await playSeq(spot.exit);
+    if (dragging) return false;
+    nextThrow++;
+    const dropped = new Promise((resolve) => {
+      letGo = () => { letGo = null; nextThrow = 0; carryingBall = null; resolve(false); };
+    });
+    const fetched = act(async () => {
+      nextThrow--;
+      await playSeq(spot.exit, { timeScale: 2, fade: 0.15 });
       if (spot.hop) {
         await turnTo(spot.hop.face);
         await trotTo(...spot.hop.edge);
@@ -747,42 +885,40 @@ export async function loadDog(scene, room, hooks = {}) {
       } else if (spot.inHouse) {
         await trotTo(doorMat.x, doorMat.z);
       }
+      bone.visible = false;
+      surfaceY = 0;
       pet.setSleeping(false);
-      await chaseRun(ball, isFlying);
-      const spotNear = pickupSpot(ball);
-      // 先跑到助跑点（离得近就跳过），再小跑着正对着球走到嘴巴够得着的地方
-      if (spotNear.ax !== null && spotNear.ax !== undefined && Math.hypot(holder.position.x - spotNear.x, holder.position.z - spotNear.z) > 0.35) {
-        for (const p of planPath(holder.position, { x: spotNear.ax, z: spotNear.az })) await trotTo(p.x, p.z, { speed: 1.6, clip: 'Run_F_IP' });
-      }
-      for (const p of planPath(holder.position, spotNear)) await trotTo(p.x, p.z, { speed: 0.8 });
-      const tx = ball.position.x;
-      const tz = ball.position.z;
-      await turnTo(Math.atan2(tx - holder.position.x, tz - holder.position.z), TURN_SPEED);
-      await playOnce('EatDrink_start');
-      carryingBall = ball;
-      carryFrom.copy(ball.position);
-      carryT = 0;
-      if (toy === 'chick') hooks.squeak?.();
-      await playOnce('EatDrink_end');
-      effect({ mood: Math.round(15 * like), energy: -8, affection: 2 }, 'play');
+      await chaseRun(ball, state);
+      state.stop(); // 用嘴按住，球不再滚
+      const face = Math.atan2(ball.position.x - holder.position.x, ball.position.z - holder.position.z);
+      if (Math.abs(angleTo(holder.rotation.y, face)) > 0.08) await turnTo(face, TURN_SPEED);
+      await biteToy(ball, toy);
+      effect({ mood: Math.round(15 * like), energy: -ENERGY.fetch, affection: 2 }, 'play');
       if (Math.random() < (toy === 'bear' ? 0.4 : 0.2)) {
         say(toy === 'bear' ? 'hugToy' : 'keepBall');
         await playSeq(POSE.lie.enter);
         play(POSE.lie.loop);
-        await sleep(2600);
+        await pause(2.6);
         await playSeq(POSE.lie.exit);
       } else {
         say('fetch');
       }
-      for (const p of planPath(holder.position, { x: doorMat.x, z: doorMat.z })) await trotTo(p.x, p.z);
-      await turnTo(HOUSE_SIT.face);
-      // 把球放在脚边，可以直接再扔
+      // 叼回家门口，转过来低头放下，球就在嘴边，可以直接再扔
+      const home = { ...HOUSE_SIT, pos: [HOUSE.x, SURFACE.floor, HOUSE.z + HOUSE.d / 2 + 0.42], face: -1.2 };
+      await runTo(home.pos[0], home.pos[2], { max: 1.5 });
+      await turnTo(home.face, TURN_SPEED);
+      await playOnce('EatDrink_start', { timeScale: 1.5, fade: 0.15 });
+      play('Eat_loop', { fade: 0.12 });
+      await pause(0.2);
       carryingBall = null;
-      ball.position.set(holder.position.x - 0.3, 0.05, Math.min(holder.position.z + 0.12, ROOM.hz - 0.12));
-      place(HOUSE_SIT);
+      state.dropped();
+      await playOnce('EatDrink_end', { timeScale: 1.4, fade: 0.15 });
+      spot = { ...home };
+      if (nextThrow) { spot.exit = []; return; }
+      letGo = null;
       await settle();
-    });
-    return true;
+    }).then(() => true);
+    return Promise.race([fetched, dropped]);
   }
 
   // 梳毛 / 擦脚：碰到小柴时，它趴下让你弄（闹脾气时会躲开；太脏了只能去洗澡）
@@ -848,7 +984,7 @@ export async function loadDog(scene, room, hooks = {}) {
     if (nightLocked) return;
     nightLocked = true;
     say('bedtime', { ms: 4200 });
-    await act(async () => { if (spot.id !== 'house') await travelTo(byId('house')); });
+    await mustAct(async () => { if (nightLocked && spot.id !== 'house') await travelTo(byId('house')); });
   }
   function startNightAsleep() {
     nightLocked = true;
@@ -889,7 +1025,7 @@ export async function loadDog(scene, room, hooks = {}) {
       place(spot);
       await settle();
       say('zoomEnd');
-      effect({ energy: -10, mood: 8 });
+      effect({ energy: -ENERGY.zoomies, mood: 8 });
     });
   }
 
@@ -897,7 +1033,7 @@ export async function loadDog(scene, room, hooks = {}) {
   let away = false;
   const EXIT = { x: 0.3, z: 1.7 };
   async function leave() {
-    await act(async () => {
+    await mustAct(async () => {
       await travelTo({ id: 'exit', pos: [EXIT.x, 0, EXIT.z], face: 0, enter: [], loop: 'Trot_F_IP', exit: [] });
       await trotTo(EXIT.x, 2.6);
       holder.visible = false;
@@ -911,7 +1047,7 @@ export async function loadDog(scene, room, hooks = {}) {
   }
   // 回来：从门口跑进来，身上带着东西，心情不好就躲进狗屋
   async function comeBack({ sad = false, item = null, bath = false, onEnter = null } = {}) {
-    await act(async () => {
+    const done = await act(async () => {
       away = false;
       holder.visible = true;
       spot = { id: 'outside', pos: [EXIT.x, 0, 2.5], face: Math.PI, enter: [], loop: 'Idle_1', exit: [] };
@@ -929,6 +1065,7 @@ export async function loadDog(scene, room, hooks = {}) {
       }
       say(sad ? 'backSad' : 'backHome');
       onEnter?.();
+      onEnter = null;
       if (pet.get().pawMud) {
         await wanderSteps(4 + Math.floor(Math.random() * 3));
         await travelTo(sad ? byId('house') : HOUSE_SIT);
@@ -936,6 +1073,7 @@ export async function loadDog(scene, room, hooks = {}) {
       }
       await travelTo(sad ? byId('house') : HOUSE_SIT);
     });
+    if (!done && !bath) onEnter?.(); // 刚进门就被抱起来：卡片照样要给她看
   }
   // 脚上有泥：在屋里没规律地到处走（一路踩脚印）
   async function wanderSteps(n) {
@@ -1044,7 +1182,9 @@ export async function loadDog(scene, room, hooks = {}) {
     else first = pick(SPOTS);
   }
   place(first);
-  settle();
+  // 第一个动作做完之前算“忙着”，不然这时候点它会打断动作、一直卡住
+  busy = true;
+  settle().then(() => { if (!dragging) busy = false; });
 
   const headPos = new THREE.Vector3();
   const fwd = new THREE.Vector3();
@@ -1076,13 +1216,17 @@ export async function loadDog(scene, room, hooks = {}) {
       carryLift += (carryTarget - carryLift) * Math.min(1, dt * 10);
       holder.position.y = surfaceY + lift + carryLift;
       holder.userData.anchor.set(holder.position.x, holder.position.y + 0.8, holder.position.z);
-      if (carryingBall && headBone) {
-        headBone.getWorldPosition(headPos);
+      if (carryingBall && noseBone) {
+        // 叼在嘴里：鼻尖和舌尖中间，稍微往前一点
+        holder.updateWorldMatrix(true, true);
+        noseBone.getWorldPosition(headPos);
+        headPos.lerp(tongueBone.getWorldPosition(fwd), 0.5);
         fwd.set(Math.sin(holder.rotation.y), 0, Math.cos(holder.rotation.y));
-        headPos.addScaledVector(fwd, 0.14);
-        headPos.y -= 0.07;
-        carryT = Math.min(1, carryT + dt / 0.25);
+        headPos.addScaledVector(fwd, 0.025);
+        headPos.y -= carryDrop;
+        carryT = Math.min(1, carryT + dt / 0.12);
         carryingBall.position.lerpVectors(carryFrom, headPos, THREE.MathUtils.smoothstep(carryT, 0, 1));
+        carryingBall.position.y = Math.max(carryingBall.position.y, carryDrop > 0.02 ? 0 : 0.05);
       }
       for (const a of attachments) {
         if (!a.bone) continue;

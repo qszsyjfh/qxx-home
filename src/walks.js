@@ -3,6 +3,7 @@
 //   what   发生了什么（只是给你看的说明）
 //   diary  小柴日记（空字符串 '' = 这次不写日记）
 //   effect 回来时状态怎么变：mood 心情 / clean 清洁 / energy 精力 / fullness 饱食 / affection 好感
+//          （energy 写负数时，实际只扣三分之一，折扣在 config.js 的 ENERGY.walk）
 //   item   带回来的东西（null = 不带）：name 名字、emoji 图标、where 在哪里
 //          where 可以是：mouth 嘴里、head 头上、paw 脚底、back 背上、tail 尾巴上、door 门口
 //   rare   稀有（每周最多出现 2 次）
@@ -320,6 +321,6 @@ export const EVENTS = [
 ];
 
 // 普通溜达（没有彩蛋）回来时的变化
-export const PLAIN_WALK = { mood: 5, energy: -10, clean: -5 };
+export const PLAIN_WALK = { mood: 5, energy: -3, clean: -5 };
 // 有彩蛋时，在彩蛋自己的变化之外，再加上一点出门的消耗
-export const WALK_BASE = { energy: -6, clean: -4 };
+export const WALK_BASE = { energy: -2, clean: -4 };

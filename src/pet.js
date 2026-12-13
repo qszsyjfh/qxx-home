@@ -19,7 +19,7 @@ function fresh() {
     inventory: { ...START_INVENTORY }, charmedUntil: 0, pawMud: false, bathUntil: 0,
     collection: [], diary: [], owned: {}, visitDay: '',
     // starLog 星星流水；bowl 碗里剩的（小柴不吃的）；trash 扔掉的零食；carried 它身上还没摘下来的东西；wins 小游戏通关次数
-    starLog: [], bowl: null, trash: [], carried: [], wins: 0,
+    starLog: [], bowl: null, trash: [], carried: [], wins: 0, kibbleBag: true,
   };
 }
 
@@ -27,8 +27,11 @@ function load() {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      const st = { ...fresh(), ...JSON.parse(raw) };
+      const old = JSON.parse(raw);
+      const st = { ...fresh(), ...old };
       st.inventory = { ...START_INVENTORY, ...st.inventory };
+      // 狗粮以前吃不完，现在要买：以前就在玩的，先送一袋
+      if (!old.kibbleBag) { st.inventory.kibble = START_INVENTORY.kibble; st.kibbleBag = true; }
       // 有流水之前攒的星星，补成一条
       if (!st.starLog.length && st.stars) st.starLog.push({ id: newId(), t: Date.now(), n: st.stars, why: '之前攒的' });
       return st;
